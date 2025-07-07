@@ -19,7 +19,7 @@ tf.compat.v1.graph_util.extract_sub_graph
 # 0. PARAMETERS
 
 # NUM_CLIENTS = 200
-SELECTED_MODEL = 'CNN'  # 1: First FNN, 2: Second FNN, 3: CNN
+SELECTED_MODEL = 'First FNN'  # 1: First FNN, 2: Second FNN, 3: CNN
 NUM_CLIENTS_TEST = 50
 NUM_EPOCHS = 5
 BATCH_SIZE = 20
@@ -30,8 +30,8 @@ AVERAGING_MODEL = 0  # 0: 'fed_avg', 1: 'fed_prox'
 
 #變動參數
 NUM_CLASSES_PER_USER = 10  
-NUM_CLIENTS_PER_ROUND = [100] # Faltará 200 (1) IID during 500 iterations  [10, 50, 100, 200]
-PERCENTAGES = [ 1] #[0.1, 0.25, 0.5, 0.75, 1]
+NUM_CLIENTS_PER_ROUND = [100,200] # Faltará 200 (1) IID during 500 iterations  [10, 50, 100, 200]
+PERCENTAGES = [0.1, 0.25, 0.5, 0.75, 1] #[0.1, 0.25, 0.5, 0.75, 1]
 
 # 1. METHODS
 
@@ -286,7 +286,7 @@ for m in NUM_CLIENTS_PER_ROUND:
         os.makedirs(output_dir, exist_ok=True)
         os.makedirs(model_dir, exist_ok=True)
         tag = 'CNN_' if SELECTED_MODEL == 'CNN' else ''
-        final_model.save(f'{output_dir}{tag}model_EMNIST_{m}_{percentage}.keras')  # Save the model
+        final_model.save(f'{model_dir}{tag}model_EMNIST_{m}_{percentage}.keras')  # Save the model
         np.savetxt(f'{output_dir}{tag}train_loss_K{m}_{percentage}.txt',np.reshape(train_loss, (1, NUM_ROUNDS_FL)))
         np.savetxt(f'{output_dir}{tag}test_loss_K{m}_{percentage}.txt',      np.reshape(test_loss, (1, NUM_ROUNDS_FL)))
         np.savetxt(f'{output_dir}{tag}test_accuracy_K{m}_{percentage}.txt',  np.reshape(test_accuracy, (1, NUM_ROUNDS_FL)))
