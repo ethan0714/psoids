@@ -1,4 +1,9 @@
 Code & Results/OUTPUTS
+Code & Results/Data/
 Code & Results/TensorFlow code/__pycache__
+Code & Results/TensorFlow code/logs/
+Code & Results/TensorFlow code/training_output.log
 Code & Results/TensorFlow code/*.jpg
 Code & Results/TensorFlow code/*.keras
+.agent/
+.vscode/

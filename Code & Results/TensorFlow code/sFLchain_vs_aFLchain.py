@@ -36,7 +36,7 @@ NUM_ROUNDS_FL = 200
 #變動參數
 NUM_CLASSES_PER_USER = 3 #每個 client dataset保留的樣本類別數
 PARTITIONS = [100, 200] #client數量 [10, 50, 100, 200]
-PERCENTAGES = [0.1, 0.25, 0.5, 0.75, 1] #參與比例
+PERCENTAGES = [0.75] #參與比例
 # PERCENTAGES = [1]
 # 1. METHODS
 
