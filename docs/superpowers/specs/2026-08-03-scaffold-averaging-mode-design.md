@@ -94,6 +94,9 @@ Loss 函數:`tf.keras.losses.SparseCategoricalCrossentropy()`(模型末端有 So
 
 ## 與主迴圈的整合(mode 0/1 完全不動)
 
+切換開關為第 36 行的 `AVERAGING_MODEL` 常數;同時更新其行內註解為
+`# 0: 'fed_avg', 1: 'fed_prox', 2: 'scaffold'`。
+
 在下列接觸點加入 `if AVERAGING_MODEL == 2` 分支:
 
 | 位置(約略行號) | mode 0/1(現況) | mode 2(SCAFFOLD) |
