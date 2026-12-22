@@ -10,6 +10,9 @@ import tensorflow_federated as tff
 import random
 import time
 from datetime import datetime
+import matplotlib
+matplotlib.use('Agg')  # 非互動式後端，適合伺服器環境
+import matplotlib.pyplot as plt
 import nest_asyncio
 from monitor import TrainingMonitor
 
@@ -30,12 +33,12 @@ BATCH_SIZE = 64
 SHUFFLE_BUFFER = 1000
 PREFETCH_BUFFER = 10
 NUM_ROUNDS_FL = 200
-AVERAGING_MODEL = 0  # 0: 'fed_avg', 1: 'fed_prox'
+AVERAGING_MODEL = 2  # 0: 'fed_avg', 1: 'fed_prox', 2: 'scaffold'
 
 # 變動參數
-NUM_CLASSES_PER_USER = 15  # CIC-IDS2017 有 15 種類別 (BENIGN + 14 攻擊類型)
-NUM_CLIENTS_PER_ROUND = [50,100]  # [10, 50, 100, 200]
-PERCENTAGES = [0.1, 0.25, 0.5, 0.75, 1]
+NUM_CLASSES_PER_USER = 3  # CIC-IDS2017 有 15 種類別 (BENIGN + 14 攻擊類型)
+NUM_CLIENTS_PER_ROUND = [100]  # [10, 50, 100, 200]
+PERCENTAGES = [0.75, 1]
 
 # 資料集路徑
 DATA_DIR = '../Data/CIC-IDS2017/MachineLearningCVE/'
@@ -402,6 +405,12 @@ class PSOClientSelector:
         # 全域最佳 (global best)
         self.gbest_position = self.positions[0].copy()
         self.gbest_fitness = -np.inf
+        
+        # === 收斂歷程記錄 ===
+        # convergence_history[round_num] = list of gbest_fitness per PSO iteration
+        self.convergence_history = {}
+        # 每輪最終的 gbest_fitness
+        self.round_best_fitness = []
     
     def _compute_fitness(self, position, current_round):
         """計算一個粒子（選擇方案）的適應度
@@ -494,6 +503,8 @@ class PSOClientSelector:
         self.gbest_position = self.positions[0].copy()
         
         # PSO 迭代
+        iteration_fitness_log = []  # 記錄本輪每次迭代的 gbest_fitness
+        
         for iteration in range(PSO_MAX_ITER):
             for i in range(PSO_NUM_PARTICLES):
                 # 計算當前粒子的適應度
@@ -508,6 +519,9 @@ class PSOClientSelector:
                 if fitness > self.gbest_fitness:
                     self.gbest_fitness = fitness
                     self.gbest_position = self.positions[i].copy()
+            
+            # 記錄本次迭代後的 gbest_fitness
+            iteration_fitness_log.append(self.gbest_fitness)
             
             # 更新所有粒子的速度和位置
             for i in range(PSO_NUM_PARTICLES):
@@ -528,11 +542,155 @@ class PSOClientSelector:
                 # 將位置限制在 [0, 1] 範圍
                 self.positions[i] = np.clip(self.positions[i], 0, 1)
         
+        # 儲存本輪的收斂歷程
+        self.convergence_history[current_round] = iteration_fitness_log
+        self.round_best_fitness.append(self.gbest_fitness)
+        
         # 使用全域最佳位置來選擇 client
         selected_indices = np.argsort(self.gbest_position)[-self.num_to_select:]
         selected_client_ids = self.candidate_ids[selected_indices]
-        
+
         return selected_client_ids
+
+
+# ============================================================
+# 2b. SCAFFOLD TRAINER（AVERAGING_MODEL == 2）
+# ============================================================
+
+class ScaffoldTrainer:
+    """SCAFFOLD (Karimireddy et al. 2020) 手動實作，作為 AVERAGING_MODEL == 2。
+
+    維護全域模型 x、全域控制變數 c，以及每個 client 的本地控制變數 c_i
+    （放 Python dict，跨回合持久化，沿用 ClientHistoryTracker 的外部狀態模式）。
+    以 tf.GradientTape 手動跑 local SGD，每步梯度加入 (-c_i + c) 校正項以壓抑
+    client drift。控制變數只作用於 trainable 變數；non-trainable（BatchNorm
+    移動統計）以 FedAvg 式簡單平均聚合。透過 get_model_weights() 回傳
+    tff.learning.models.ModelWeights，與 mode 0/1 共用同一套 fed_evaluation。
+    """
+
+    def __init__(self, candidate_client_ids, lr_client, lr_server):
+        """
+        Args:
+            candidate_client_ids: 該次 run 的候選 client 池（PSO 選擇範圍）。
+                其長度即 SCAFFOLD 控制變數更新式中的 N。
+            lr_client: 本地學習率 η_l。
+            lr_server: 伺服器學習率 η_g。
+        """
+        self.candidate_ids = list(candidate_client_ids)
+        self.num_candidates = len(self.candidate_ids)  # SCAFFOLD 的 N
+        self.lr_client = lr_client
+        self.lr_server = lr_server
+        self.loss_fn = tf.keras.losses.SparseCategoricalCrossentropy()
+
+        # 全域模型 x（含 non-trainable）
+        self.global_model = create_keras_model()
+
+        # 全域控制變數 c：對應 trainable 變數，初始全 0
+        self.c = [tf.zeros_like(v) for v in self.global_model.trainable_variables]
+
+        # 每個 client 的本地控制變數 c_i（lazily 初始化為 0）
+        self.client_c = {}
+
+    def next(self, selected_ids, train_datasets):
+        """執行一回合 SCAFFOLD，回傳本回合所有 client 所有 batch 的平均 loss。"""
+        model = self.global_model
+
+        # round 起始的全域權重快照
+        x_trainable = [tf.identity(v) for v in model.trainable_variables]
+        x_non_trainable = [tf.identity(v) for v in model.non_trainable_variables]
+
+        sum_delta_y = [tf.zeros_like(v) for v in model.trainable_variables]
+        sum_delta_c = [tf.zeros_like(v) for v in model.trainable_variables]
+        sum_non_trainable = [tf.zeros_like(v) for v in model.non_trainable_variables]
+        n_effective = 0
+        total_loss = 0.0
+        total_batches = 0
+
+        for cid, dataset in zip(selected_ids, train_datasets):
+            # 取／初始化本地控制變數 c_i
+            c_i = self.client_c.get(int(cid))
+            if c_i is None:
+                c_i = [tf.zeros_like(v) for v in model.trainable_variables]
+
+            # 重設本地模型為全域 x
+            for var, xv in zip(model.trainable_variables, x_trainable):
+                var.assign(xv)
+            for var, xv in zip(model.non_trainable_variables, x_non_trainable):
+                var.assign(xv)
+
+            # 本地訓練：每步梯度加 (-c_i + c) 校正
+            sum_loss = 0.0
+            k = 0
+            for batch in dataset:
+                with tf.GradientTape() as tape:
+                    preds = model(batch['x'], training=True)
+                    loss = self.loss_fn(batch['y'], preds)
+                grads = tape.gradient(loss, model.trainable_variables)
+                for var, g, ci, cg in zip(model.trainable_variables, grads, c_i, self.c):
+                    if g is None:
+                        continue
+                    var.assign_sub(self.lr_client * (g - ci + cg))
+                loss_val = float(loss)
+                if np.isfinite(loss_val):
+                    sum_loss += loss_val
+                k += 1
+
+            if k == 0:
+                continue  # 該 client 過濾後無資料：跳過，不更新 c_i、不計入聚合
+
+            y_trainable = [tf.identity(v) for v in model.trainable_variables]
+            y_non_trainable = [tf.identity(v) for v in model.non_trainable_variables]
+
+            # Δy = y - x
+            delta_y = [y - x for y, x in zip(y_trainable, x_trainable)]
+            # Option II：c_i+ = c_i - c + (x - y) / (K * η_l)
+            new_c_i = [ci - cg + (x - y) / (k * self.lr_client)
+                       for ci, cg, x, y in zip(c_i, self.c, x_trainable, y_trainable)]
+            delta_c_i = [nc - ci for nc, ci in zip(new_c_i, c_i)]
+            self.client_c[int(cid)] = new_c_i
+
+            sum_delta_y = [s + d for s, d in zip(sum_delta_y, delta_y)]
+            sum_delta_c = [s + d for s, d in zip(sum_delta_c, delta_c_i)]
+            sum_non_trainable = [s + y for s, y in zip(sum_non_trainable, y_non_trainable)]
+            n_effective += 1
+            total_loss += sum_loss
+            total_batches += k
+
+        # 本回合無有效 client：還原全域權重並回傳 0
+        if n_effective == 0:
+            for var, xv in zip(model.trainable_variables, x_trainable):
+                var.assign(xv)
+            for var, xv in zip(model.non_trainable_variables, x_non_trainable):
+                var.assign(xv)
+            return 0.0
+
+        # ---- Server 聚合 ----
+        # 全域模型：x ← x + η_g · mean(Δy)
+        mean_delta_y = [s / n_effective for s in sum_delta_y]
+        new_trainable = [x + self.lr_server * d
+                         for x, d in zip(x_trainable, mean_delta_y)]
+        # non-trainable：FedAvg 式簡單平均
+        new_non_trainable = [s / n_effective for s in sum_non_trainable]
+        # 全域控制變數：c ← c + (|S|/N) · mean(Δc)
+        s_over_n = n_effective / self.num_candidates if self.num_candidates > 0 else 0.0
+        mean_delta_c = [s / n_effective for s in sum_delta_c]
+        self.c = [cg + s_over_n * d for cg, d in zip(self.c, mean_delta_c)]
+
+        # 寫回全域模型
+        for var, nv in zip(model.trainable_variables, new_trainable):
+            var.assign(nv)
+        for var, nv in zip(model.non_trainable_variables, new_non_trainable):
+            var.assign(nv)
+
+        avg_loss = total_loss / total_batches if total_batches > 0 else 0.0
+        return avg_loss if np.isfinite(avg_loss) else 0.0
+
+    def get_model_weights(self):
+        """回傳與 fed_evaluation 相容的 ModelWeights（供評估與最終存檔）。"""
+        return tff.learning.models.ModelWeights(
+            trainable=[tf.identity(v) for v in self.global_model.trainable_variables],
+            non_trainable=[tf.identity(v) for v in self.global_model.non_trainable_variables],
+        )
 
 
 # ============================================================
@@ -586,6 +744,7 @@ fed_evaluation = tff.learning.algorithms.build_fed_eval(model_fn)
 # Define the iterative process to be followed for training both clients and the server
 LEARNING_RATE_CLIENT = 0.005
 LEARNING_RATE_SERVER = 1.00
+PROXIMAL_MU = 0.1  # FedProx 近端項強度 μ；僅在 AVERAGING_MODEL == 1 時生效（μ=0 等同 FedAvg，越大越壓抑 client drift）
 
 if AVERAGING_MODEL == 0:
     iterative_process = tff.learning.algorithms.build_weighted_fed_avg(
@@ -595,9 +754,12 @@ if AVERAGING_MODEL == 0:
 elif AVERAGING_MODEL == 1:
     iterative_process = tff.learning.algorithms.build_weighted_fed_prox(
         model_fn,
-        proximal_strength=0.1,
+        proximal_strength=PROXIMAL_MU,
         client_optimizer_fn=lambda: tf.keras.optimizers.SGD(learning_rate=LEARNING_RATE_CLIENT),
         server_optimizer_fn=lambda: tf.keras.optimizers.SGD(learning_rate=LEARNING_RATE_SERVER))
+elif AVERAGING_MODEL == 2:
+    # SCAFFOLD 走手動路徑：不建 TFF iterative_process，改於各 run 內建立 ScaffoldTrainer
+    iterative_process = None
 else:
     print("Unknown averaging model: {}".format(AVERAGING_MODEL))
 
@@ -670,7 +832,15 @@ for m in NUM_CLIENTS_PER_ROUND:
         # === PSO 初始化結束 ===
 
         # Initialize the server state
-        state = iterative_process.initialize()
+        if AVERAGING_MODEL == 2:
+            scaffold_trainer = ScaffoldTrainer(
+                candidate_client_ids=subset_ix,
+                lr_client=LEARNING_RATE_CLIENT,
+                lr_server=LEARNING_RATE_SERVER,
+            )
+            state = None
+        else:
+            state = iterative_process.initialize()
         
         # 用於追蹤 PSO 適應度函數所需的前一輪評估指標
         prev_eval_acc = 0.0
@@ -696,20 +866,27 @@ for m in NUM_CLIENTS_PER_ROUND:
             train_datasets = make_federated_data(train_client_data, training_ixs, CLIENT_ALLOWED_CLASSES)
             
             train_time_start = time.time()
-            result = iterative_process.next(state, train_datasets)
-            state = result.state
-            train_metrics = result.metrics
+            if AVERAGING_MODEL == 2:
+                # SCAFFOLD 手動路徑：回傳本回合平均 train loss
+                train_loss.append(scaffold_trainer.next(training_ixs, train_datasets))
+            else:
+                result = iterative_process.next(state, train_datasets)
+                state = result.state
+                train_metrics = result.metrics
+                #  - Get training metrics
+                clients_metrics = train_metrics['client_work']
+                train_loss.append(clients_metrics['train']['loss'])
 
             train_time_end = time.time()
             training_time.append(train_time_end - train_time_start)
-            #  - Get training metrics
-            clients_metrics = train_metrics['client_work']
-            train_loss.append(clients_metrics['train']['loss'])
             
             #  - Get test metrics for users participating in the current round
             test_ixs = [i % len(test_client_ids_list) for i in training_ixs]
             test_datasets = make_federated_data(test_client_data, test_ixs)
-            weights = iterative_process.get_model_weights(state)
+            if AVERAGING_MODEL == 2:
+                weights = scaffold_trainer.get_model_weights()
+            else:
+                weights = iterative_process.get_model_weights(state)
             eval_state = fed_evaluation.set_model_weights(eval_state, weights)
             evaluation_output = fed_evaluation.next(eval_state, test_datasets)
             test_metrics = evaluation_output.metrics
@@ -759,18 +936,29 @@ for m in NUM_CLIENTS_PER_ROUND:
             metrics=[tf.keras.metrics.SparseCategoricalAccuracy(),
                      tf.keras.metrics.MeanAbsoluteError()]
         )
-        model_weights = iterative_process.get_model_weights(state)
+        if AVERAGING_MODEL == 2:
+            model_weights = scaffold_trainer.get_model_weights()
+        else:
+            model_weights = iterative_process.get_model_weights(state)
         model_weights.assign_weights_to(final_model)
 
         # SAVE THE RESULTS（加入 PSO 標記以便與隨機選擇結果比較）
         OUTPUTS = '../OUTPUTS/output_tensorflow/'
         Subfolders = f'num_classes_{NUM_CLASSES_PER_USER}_{"second_fnn" if SELECTED_MODEL == "Second FNN" else "fnn"}/'
-        output_dir = f'{OUTPUTS}results_cicids_pso/{Subfolders}/'
-        model_dir = f'{OUTPUTS}trained_models/CICIDS_PSO/{Subfolders}/'
+        # SCAFFOLD 結果獨立目錄，避免與 FedAvg/FedProx 混在同一資料夾
+        results_root = 'results_cicids_pso_scaffold' if AVERAGING_MODEL == 2 else 'results_cicids_pso'
+        model_root = 'CICIDS_PSO_scaffold' if AVERAGING_MODEL == 2 else 'CICIDS_PSO'
+        output_dir = f'{OUTPUTS}{results_root}/{Subfolders}/'
+        model_dir = f'{OUTPUTS}trained_models/{model_root}/{Subfolders}/'
         os.makedirs(output_dir, exist_ok=True)
         os.makedirs(model_dir, exist_ok=True)
         tag = 'SecondFNN_' if SELECTED_MODEL == 'Second FNN' else ''
-        pso_tag = 'PSO_'
+        if AVERAGING_MODEL == 1:
+            pso_tag = f'PSO_FedProx_mu{PROXIMAL_MU}_'
+        elif AVERAGING_MODEL == 2:
+            pso_tag = 'PSO_SCAFFOLD_'
+        else:
+            pso_tag = 'PSO_'
         final_model.save(f'{model_dir}{tag}{pso_tag}model_CICIDS_{m}_{percentage}.keras')  # Save the model
         np.savetxt(f'{output_dir}{tag}{pso_tag}train_loss_K{m}_{percentage}.txt', np.reshape(train_loss, (1, NUM_ROUNDS_FL)))
         np.savetxt(f'{output_dir}{tag}{pso_tag}test_loss_K{m}_{percentage}.txt', np.reshape(test_loss, (1, NUM_ROUNDS_FL)))
@@ -778,6 +966,86 @@ for m in NUM_CLIENTS_PER_ROUND:
         np.savetxt(f'{output_dir}{tag}{pso_tag}eval_loss_K{m}_{percentage}.txt', np.reshape(eval_loss, (1, NUM_ROUNDS_FL)))
         np.savetxt(f'{output_dir}{tag}{pso_tag}eval_accuracy_K{m}_{percentage}.txt', np.reshape(eval_accuracy, (1, NUM_ROUNDS_FL)))
         np.savetxt(f'{output_dir}{tag}{pso_tag}iteration_time_K{m}_{percentage}.txt', np.reshape(iteration_time, (1, NUM_ROUNDS_FL)))
+        
+        # ============================================================
+        # PSO 收斂曲線繪圖
+        # ============================================================
+        pso_plot_dir = f'{output_dir}pso_convergence/'
+        os.makedirs(pso_plot_dir, exist_ok=True)
+        
+        # --- 圖 1: 每個 FL Round 內部的 PSO 迭代收斂曲線 ---
+        # 選取幾個代表性的 round 來繪圖（避免太多曲線）
+        rounds_with_history = sorted(pso_selector.convergence_history.keys())
+        if len(rounds_with_history) > 0:
+            # 選取均勻分佈的 round（最多 8 條曲線）
+            num_curves = min(8, len(rounds_with_history))
+            step = max(1, len(rounds_with_history) // num_curves)
+            sample_rounds = rounds_with_history[::step][:num_curves]
+            # 確保最後一個 round 也被包含
+            if rounds_with_history[-1] not in sample_rounds:
+                sample_rounds.append(rounds_with_history[-1])
+            
+            fig, ax = plt.subplots(figsize=(10, 6))
+            cmap = plt.cm.viridis(np.linspace(0, 1, len(sample_rounds)))
+            
+            for idx, rnd in enumerate(sample_rounds):
+                fitness_log = pso_selector.convergence_history[rnd]
+                ax.plot(range(1, len(fitness_log) + 1), fitness_log,
+                        marker='o', markersize=4, color=cmap[idx],
+                        label=f'Round {rnd}', linewidth=1.5)
+            
+            ax.set_xlabel('PSO Iteration', fontsize=12)
+            ax.set_ylabel('Global Best Fitness', fontsize=12)
+            ax.set_title(f'PSO Convergence per FL Round\n(K={m}, participation={percentage})', fontsize=14)
+            ax.legend(fontsize=9, loc='lower right')
+            ax.grid(True, alpha=0.3)
+            plt.tight_layout()
+            fig.savefig(f'{pso_plot_dir}{tag}{pso_tag}convergence_per_round_K{m}_{percentage}.png', dpi=150)
+            plt.close(fig)
+            print(f'     [PSO] Saved per-round convergence plot')
+        
+        # --- 圖 2: 跨 FL Round 的 PSO gbest fitness 趨勢 ---
+        if len(pso_selector.round_best_fitness) > 0:
+            fig, ax = plt.subplots(figsize=(12, 5))
+            
+            # 繪製所有 round 的 gbest fitness（warmup 期用虛線）
+            all_fitness = pso_selector.round_best_fitness
+            warmup_end = min(5, len(all_fitness))  # warmup = 5 rounds
+            
+            # warmup 期間沒有 PSO 收斂資料，但 round_best_fitness 從 PSO 開始記錄
+            pso_start_round = min(rounds_with_history) if rounds_with_history else 5
+            x_axis = list(range(pso_start_round, pso_start_round + len(all_fitness)))
+            
+            ax.plot(x_axis, all_fitness, color='#2196F3', linewidth=1.5, alpha=0.7, label='gbest fitness')
+            
+            # 加移動平均線使趨勢更清晰
+            if len(all_fitness) >= 10:
+                window = min(10, len(all_fitness) // 3)
+                moving_avg = np.convolve(all_fitness, np.ones(window)/window, mode='valid')
+                ma_x = x_axis[window-1:]
+                ax.plot(ma_x, moving_avg, color='#FF5722', linewidth=2.5,
+                        label=f'Moving Avg (window={window})')
+            
+            ax.set_xlabel('FL Round', fontsize=12)
+            ax.set_ylabel('PSO Global Best Fitness', fontsize=12)
+            ax.set_title(f'PSO Fitness Trend Across FL Rounds\n(K={m}, participation={percentage})', fontsize=14)
+            ax.legend(fontsize=10)
+            ax.grid(True, alpha=0.3)
+            plt.tight_layout()
+            fig.savefig(f'{pso_plot_dir}{tag}{pso_tag}fitness_trend_K{m}_{percentage}.png', dpi=150)
+            plt.close(fig)
+            print(f'     [PSO] Saved fitness trend plot')
+        
+        # 儲存收斂數據為文字檔（方便後續分析）
+        # 每行 = 一個 FL round 的 PSO 迭代適應度
+        convergence_data = []
+        for rnd in sorted(pso_selector.convergence_history.keys()):
+            convergence_data.append(pso_selector.convergence_history[rnd])
+        if convergence_data:
+            np.savetxt(f'{output_dir}{tag}{pso_tag}pso_convergence_K{m}_{percentage}.txt',
+                       np.array(convergence_data))
+            np.savetxt(f'{output_dir}{tag}{pso_tag}pso_round_fitness_K{m}_{percentage}.txt',
+                       np.array(pso_selector.round_best_fitness).reshape(1, -1))
         
         print(f'     -{datetime.now().strftime("%Y-%m-%d %H:%M:%S")} SAVED to {output_dir}')
         print(f'     [PSO] Final gbest fitness: {pso_selector.gbest_fitness:.6f}')

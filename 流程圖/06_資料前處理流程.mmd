@@ -1,0 +1,15 @@
+flowchart LR
+    RAW["📁 原始 CSV\n8 個檔案\n約 280 萬筆"] --> MERGE["合併記錄"]
+    MERGE --> CLEAN["清理\n移除 NaN/Inf\n數值轉換"]
+    CLEAN --> FEAT["特徵工程\n移除 8 常數特徵\n保留 70 個"]
+    FEAT --> NORM["Z-score\n標準化"]
+    NORM --> BAL["類別平衡\nBENIGN 欠採樣"]
+    BAL --> SPL["資料切分\n80/20"]
+    SPL --> DIST["分配\n200 Client"]
+    DIST --> NID["Non-IID 過濾\n每 Client 保留\n指定類別數"]
+
+    style RAW fill:#e74c3c,stroke:#c0392b,color:#fff
+    style NID fill:#e94560,stroke:#c70039,color:#fff
+    style NORM fill:#3498db,stroke:#2980b9,color:#fff
+    style FEAT fill:#9b59b6,stroke:#8e44ad,color:#fff
+    style BAL fill:#f39c12,stroke:#e67e22,color:#000

@@ -1,0 +1,37 @@
+flowchart TD
+    START2(["PSO 選擇開始"]) --> CHECK{"round < 5 ?\n冷啟動期"}
+
+    CHECK --> |"是"| RAND["🎲 隨機選擇"]
+    RAND --> RETURN
+
+    CHECK --> |"否"| CALC_W["計算慣性權重 w\n0.9 → 0.4 線性遞減"]
+    CALC_W --> REINIT["重新初始化粒子\n精英策略:\nparticle 0 = 上輪 gbest + 擾動"]
+    REINIT --> ITER_START{{"PSO 迭代 0~9"}}
+
+    ITER_START --> PARTICLE_LOOP{{"粒子 i = 0~19"}}
+    PARTICLE_LOOP --> FITNESS["計算適應度\nclient_score 加總\n+ diversity_bonus\n+ balance_score"]
+
+    FITNESS --> UPDATE_PBEST{"fitness > pbest ?"}
+    UPDATE_PBEST --> |"是"| SET_PBEST["更新 pbest"]
+    UPDATE_PBEST --> |"否"| CHECK_GBEST
+
+    SET_PBEST --> CHECK_GBEST{"fitness > gbest ?"}
+    CHECK_GBEST --> |"是"| SET_GBEST["更新 gbest"]
+    CHECK_GBEST --> |"否"| NEXT_P
+    SET_GBEST --> NEXT_P{"下一個粒子 ?"}
+    NEXT_P --> |"是"| PARTICLE_LOOP
+
+    NEXT_P --> |"否"| VEL_UPDATE["更新速度與位置\nv = w*v + c1*r1*(pbest-x)\n+ c2*r2*(gbest-x)\nx = x + v"]
+
+    VEL_UPDATE --> ITER_END{"iter = 9 ?"}
+    ITER_END --> |"否"| ITER_START
+    ITER_END --> |"是"| SELECT_TOP["取 gbest 的 top-n\n對應的 Client ID"]
+
+    SELECT_TOP --> RETURN(["返回客戶端子集"])
+
+    style START2 fill:#2ecc71,stroke:#27ae60,color:#000
+    style RETURN fill:#2ecc71,stroke:#27ae60,color:#000
+    style FITNESS fill:#e94560,stroke:#c70039,color:#fff
+    style VEL_UPDATE fill:#f39c12,stroke:#e67e22,color:#000
+    style REINIT fill:#3498db,stroke:#2980b9,color:#fff
+    style CHECK fill:#e74c3c,stroke:#c0392b,color:#fff

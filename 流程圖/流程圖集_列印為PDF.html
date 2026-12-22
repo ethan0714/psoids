@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PSO 聯邦學習 — 流程圖集</title>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap');
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background: #ffffff;
+            color: #1a1a2e;
+        }
+
+        /* 每一頁的容器 */
+        .diagram-page {
+            page-break-after: always;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 40px 30px;
+            position: relative;
+        }
+
+        .diagram-page:last-child {
+            page-break-after: avoid;
+        }
+
+        .page-number {
+            position: absolute;
+            bottom: 20px;
+            right: 40px;
+            font-size: 12px;
+            color: #999;
+        }
+
+        .diagram-title {
+            font-size: 1.6em;
+            font-weight: 900;
+            text-align: center;
+            margin-bottom: 8px;
+            color: #1a1a2e;
+        }
+
+        .diagram-subtitle {
+            font-size: 0.95em;
+            text-align: center;
+            color: #666;
+            margin-bottom: 30px;
+        }
+
+        .mermaid-container {
+            width: 100%;
+            max-width: 1000px;
+            display: flex;
+            justify-content: center;
+            overflow: visible;
+        }
+
+        .mermaid {
+            width: 100%;
+        }
+
+        /* 封面頁 */
+        .cover-page {
+            page-break-after: always;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            color: #fff;
+            text-align: center;
+            padding: 60px;
+        }
+
+        .cover-page h1 {
+            font-size: 2.2em;
+            font-weight: 900;
+            margin-bottom: 16px;
+            line-height: 1.4;
+        }
+
+        .cover-page .cover-subtitle {
+            font-size: 1.3em;
+            color: #e94560;
+            margin-bottom: 40px;
+        }
+
+        .cover-page .cover-list {
+            text-align: left;
+            list-style: none;
+            font-size: 1.05em;
+            color: #a0a0b8;
+            line-height: 2.2;
+        }
+
+        .cover-page .cover-list li::before {
+            content: '📊 ';
+        }
+
+        .cover-page .cover-date {
+            margin-top: 50px;
+            font-size: 0.9em;
+            color: #6c6c88;
+        }
+
+        /* 列印按鈕 */
+        .print-btn {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 1000;
+            background: linear-gradient(135deg, #e94560, #8b5cf6);
+            color: #fff;
+            border: none;
+            padding: 14px 28px;
+            font-size: 1em;
+            font-weight: 700;
+            border-radius: 30px;
+            cursor: pointer;
+            font-family: 'Noto Sans TC', sans-serif;
+            box-shadow: 0 4px 15px rgba(233, 69, 96, 0.4);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .print-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(233, 69, 96, 0.5);
+        }
+
+        @media print {
+            .print-btn { display: none !important; }
+
+            .cover-page {
+                background: #1a1a2e !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+
+            .diagram-page {
+                padding: 20px 15px;
+            }
+
+            body {
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+        }
+
+        @page {
+            size: A4 landscape;
+            margin: 10mm;
+        }
+    </style>
+</head>
+<body>
+
+<button class="print-btn" onclick="window.print()">🖨️ 列印 / 另存為 PDF</button>
+
+<!-- ==================== 封面頁 ==================== -->
+<div class="cover-page">
+    <h1>基於粒子群最佳化客戶端選擇之<br/>聯邦學習網路入侵偵測系統</h1>
+    <div class="cover-subtitle">流程圖集</div>
+    <ul class="cover-list">
+        <li>圖 1：系統整體架構圖</li>
+        <li>圖 2：完整訓練流程圖（含 PSO）</li>
+        <li>圖 3：單一通訊輪次時序圖</li>
+        <li>圖 4：PSO 演算法運作位置圖</li>
+        <li>圖 5：系統模組全景圖</li>
+        <li>圖 6：資料前處理流程圖</li>
+        <li>圖 7：FNN 模型架構圖</li>
+        <li>圖 8：PSO 演算法詳細流程圖</li>
+        <li>圖 9：核心發現總結圖</li>
+    </ul>
+    <div class="cover-date">報告日期：2026-07-02</div>
+</div>
+
+<!-- ==================== 圖 1 ==================== -->
+<div class="diagram-page">
+    <div class="diagram-title">圖 1：系統整體架構圖</div>
+    <div class="diagram-subtitle">PSO 客戶端選擇 + FedAvg 聯邦學習系統的伺服器端與客戶端架構</div>
+    <div class="mermaid-container">
+        <pre class="mermaid">
+graph TB
+    subgraph SERVER["🖥️ 中央伺服器端 (Central Server)"]
+        GM["🌐 全域模型\n(Global Model)"]
+        PSO["🧠 PSO 客戶端選擇器\n(PSOClientSelector)"]
+        HT["📊 歷史追蹤器\n(ClientHistoryTracker)"]
+        AGG["⚙️ FedAvg 聚合器\n(Weighted Federated Averaging)"]
+        EVAL["📈 全域評估模組\n(Fed Evaluation)"]
+
+        PSO --> |"選出最佳客戶端子集"| AGG
+        HT --> |"提供歷史評分"| PSO
+        AGG --> |"更新"| GM
+        GM --> |"分發權重"| AGG
+        EVAL --> |"評估準確率與損失"| HT
+    end
+
+    subgraph CLIENTS["📱 客戶端群 (Clients Pool, K 個)"]
+        C1["Client 1\n本地資料 + 本地訓練"]
+        C2["Client 2\n本地資料 + 本地訓練"]
+        C3["Client 3\n本地資料 + 本地訓練"]
+        CN["Client K\n本地資料 + 本地訓練"]
+    end
+
+    AGG <--> |"① 下發全域權重\n② 上傳本地更新"| C1
+    AGG <--> C2
+    AGG <--> C3
+    AGG <--> CN
+
+    style SERVER fill:#1a1a2e,stroke:#4a4a6a,color:#e0e0e0
+    style CLIENTS fill:#0f3460,stroke:#4a4a6a,color:#e0e0e0
+    style PSO fill:#e94560,stroke:#c70039,color:#fff
+    style HT fill:#533483,stroke:#6a4c93,color:#fff
+    style AGG fill:#0f3460,stroke:#4a4a6a,color:#fff
+    style GM fill:#16213e,stroke:#4a4a6a,color:#fff
+    style EVAL fill:#1b4332,stroke:#2d6a4f,color:#fff
+        </pre>
+    </div>
+    <div class="page-number">1 / 9</div>
+</div>
+
+<!-- ==================== 圖 2 ==================== -->
+<div class="diagram-page">
+    <div class="diagram-title">圖 2：完整訓練流程圖（含 PSO）</div>
+    <div class="diagram-subtitle">從資料載入到實驗完成的全流程，紅色區塊為 PSO 選擇器、藍色為隨機選擇（冷啟動期）</div>
+    <div class="mermaid-container">
+        <pre class="mermaid">
+flowchart TD
+    START(["🚀 開始實驗"]) --> LOAD["📂 載入 CIC-IDS2017 資料集"]
+    LOAD --> PREPROC["🔧 資料前處理\n移除NaN/Inf, 常數特徵78→70\nZ-score標準化, BENIGN欠採樣"]
+    PREPROC --> SPLIT["✂️ 資料分割 80/20\n分配至 200 個 Client"]
+    SPLIT --> ASSIGN["🎲 Non-IID 分配"]
+    ASSIGN --> INIT["🏗️ 初始化模型與PSO模組"]
+
+    INIT --> LOOP_K{{"🔄 K ∈ 50, 100"}}
+    LOOP_K --> LOOP_C{{"🔄 C ∈ 0.1~1.0"}}
+    LOOP_C --> INIT_R["初始化PSOClientSelector"]
+
+    INIT_R --> RS{{"📡 輪次 t = 0~199"}}
+    RS --> CW{"t < 5 ?"}
+    CW --> |"是"| RND["🎲 隨機選擇"]
+    CW --> |"否"| PSOC["🧠 PSO選擇\n20粒子x10迭代"]
+
+    RND --> LT["📱 客戶端本地訓練\nSGD 5 epochs"]
+    PSOC --> LT
+
+    LT --> AGG2["⚙️ FedAvg 聚合"]
+    AGG2 --> EV["📈 全域評估"]
+    EV --> UH["📝 更新PSO歷史"]
+
+    UH --> RE{"t=199?"}
+    RE --> |"否"| RS
+    RE --> |"是"| SAVE["💾 儲存結果"]
+    SAVE --> NC{"下一個C?"}
+    NC --> |"是"| LOOP_C
+    NC --> |"否"| NK{"下一個K?"}
+    NK --> |"是"| LOOP_K
+    NK --> |"否"| FIN(["✅ 完成"])
+
+    style START fill:#2ecc71,stroke:#27ae60,color:#000
+    style FIN fill:#2ecc71,stroke:#27ae60,color:#000
+    style PSOC fill:#e94560,stroke:#c70039,color:#fff
+    style RND fill:#3498db,stroke:#2980b9,color:#fff
+    style LT fill:#f39c12,stroke:#e67e22,color:#000
+    style AGG2 fill:#9b59b6,stroke:#8e44ad,color:#fff
+    style CW fill:#e74c3c,stroke:#c0392b,color:#fff
+        </pre>
+    </div>
+    <div class="page-number">2 / 9</div>
+</div>
+
+<!-- ==================== 圖 3 ==================== -->
+<div class="diagram-page">
+    <div class="diagram-title">圖 3：單一通訊輪次時序圖</div>
+    <div class="diagram-subtitle">伺服器、PSO 選擇器、歷史追蹤器與客戶端之間的交互時序</div>
+    <div class="mermaid-container">
+        <pre class="mermaid">
+sequenceDiagram
+    participant S as 🖥️ 伺服器
+    participant PSO as 🧠 PSO選擇器
+    participant HT as 📊 歷史追蹤器
+    participant C1 as 📱 Client i
+    participant C2 as 📱 Client j
+    participant C3 as 📱 Client k
+
+    Note over S: 通訊輪次 t 開始
+
+    S->>PSO: 請求選擇客戶端
+    PSO->>HT: 查詢歷史評分
+    HT-->>PSO: 回傳 acc, loss, diversity, freshness
+
+    Note over PSO: PSO迭代 20粒子x10次
+
+    PSO-->>S: 回傳最佳客戶端子集
+
+    par 並行本地訓練
+        S->>C1: 下發全域模型權重
+        S->>C2: 下發全域模型權重
+        S->>C3: 下發全域模型權重
+        C1->>C1: 本地SGD 5 epochs
+        C2->>C2: 本地SGD 5 epochs
+        C3->>C3: 本地SGD 5 epochs
+        C1-->>S: 上傳模型更新
+        C2-->>S: 上傳模型更新
+        C3-->>S: 上傳模型更新
+    end
+
+    Note over S: FedAvg加權聚合
+
+    S->>S: 全域評估
+    S->>HT: 更新歷史紀錄
+
+    Note over S: 通訊輪次 t 結束
+        </pre>
+    </div>
+    <div class="page-number">3 / 9</div>
+</div>
+
+<!-- ==================== 圖 4 ==================== -->
+<div class="diagram-page">
+    <div class="diagram-title">圖 4：PSO 演算法運作位置圖</div>
+    <div class="diagram-subtitle">PSO 100% 運作在伺服器端，客戶端僅負責本地訓練</div>
+    <div class="mermaid-container">
+        <pre class="mermaid">
+graph LR
+    subgraph SERVER["🖥️ 伺服器端執行"]
+        A["PSOClientSelector\n粒子群最佳化選擇器"] --> B["ClientHistoryTracker\n歷史追蹤器"]
+        B --> C["適應度函數計算\n_compute_fitness"]
+        C --> D["粒子位置/速度更新\nselect_clients"]
+        D --> E["輸出: 最佳客戶端子集"]
+    end
+
+    subgraph CLIENT["📱 客戶端執行"]
+        F["接收全域模型"] --> G["本地 SGD 訓練"]
+        G --> H["上傳模型更新"]
+    end
+
+    E --> |"通知被選中的客戶端"| F
+
+    style SERVER fill:#e94560,stroke:#c70039,color:#fff
+    style CLIENT fill:#3498db,stroke:#2980b9,color:#fff
+        </pre>
+    </div>
+    <div class="page-number">4 / 9</div>
+</div>
+
+<!-- ==================== 圖 5 ==================== -->
+<div class="diagram-page">
+    <div class="diagram-title">圖 5：系統模組全景圖</div>
+    <div class="diagram-subtitle">伺服器端三大模組（PSO / 全域模型 / 資料管理）與客戶端的完整交互關係</div>
+    <div class="mermaid-container">
+        <pre class="mermaid">
+graph TB
+    subgraph SERVERSIDE["🖥️ 伺服器端"]
+        direction TB
+        subgraph PSO_MODULE["PSO 客戶端選擇模組"]
+            PS["PSOClientSelector\npositions: 20xK\npbest / gbest"]
+            HT2["ClientHistoryTracker\nparticipation_count\nacc/loss improvement"]
+            FIT["適應度函數\n0.4*acc + 0.3*loss\n+ 0.2*diversity + 0.1*freshness"]
+        end
+        subgraph GLOBAL["全域模型管理"]
+            GM2["FNN 全域模型\n70→512→256→15"]
+            FEDAVG["FedAvg 加權聚合"]
+            FEDEVAL["聯邦評估"]
+        end
+        subgraph DATAMGMT["資料管理"]
+            LOADER["資料載入前處理"]
+            SPLITTER["資料分割器"]
+            NONIID["Non-IID 分配器"]
+        end
+    end
+    subgraph CLIENTSIDE["📱 客戶端"]
+        direction TB
+        LD["本地資料"]
+        LM["本地FNN副本"]
+        LS["本地SGD"]
+        LD --> LM --> LS
+    end
+    PS --> HT2
+    HT2 --> FIT
+    FIT --> PS
+    PS --> FEDAVG
+    FEDAVG <--> LS
+    FEDEVAL --> HT2
+    LOADER --> SPLITTER --> NONIID --> LD
+
+    style SERVERSIDE fill:#f8f8ff,stroke:#4a4a6a,color:#1a1a2e
+    style CLIENTSIDE fill:#eef6ff,stroke:#4a4a6a,color:#1a1a2e
+    style PSO_MODULE fill:#fce4ec,stroke:#e94560,color:#1a1a2e
+    style GLOBAL fill:#ede7f6,stroke:#8b5cf6,color:#1a1a2e
+    style DATAMGMT fill:#e8f5e9,stroke:#2d6a4f,color:#1a1a2e
+        </pre>
+    </div>
+    <div class="page-number">5 / 9</div>
+</div>
+
+<!-- ==================== 圖 6 ==================== -->
+<div class="diagram-page">
+    <div class="diagram-title">圖 6：資料前處理流程圖</div>
+    <div class="diagram-subtitle">CIC-IDS2017 資料集從原始 CSV 到 Non-IID 分配的完整處理流程</div>
+    <div class="mermaid-container">
+        <pre class="mermaid">
+flowchart LR
+    RAW["📁 原始 CSV\n8個檔案\n約280萬筆"] --> MERGE["合併\n記錄"]
+    MERGE --> CLEAN["清理\n移除NaN/Inf\n數值轉換"]
+    CLEAN --> FEAT["特徵工程\n移除8常數特徵\n保留70個"]
+    FEAT --> NORM["Z-score\n標準化"]
+    NORM --> BAL["類別平衡\nBENIGN\n欠採樣"]
+    BAL --> SPL["資料切分\n80% Train\n20% Test"]
+    SPL --> DIST["分配至\n200 Client"]
+    DIST --> NID["Non-IID\n過濾\n每Client\n保留指定類別"]
+
+    style RAW fill:#e74c3c,stroke:#c0392b,color:#fff
+    style NID fill:#e94560,stroke:#c70039,color:#fff
+    style NORM fill:#3498db,stroke:#2980b9,color:#fff
+    style FEAT fill:#9b59b6,stroke:#8e44ad,color:#fff
+    style BAL fill:#f39c12,stroke:#e67e22,color:#000
+    style CLEAN fill:#2ecc71,stroke:#27ae60,color:#fff
+    style MERGE fill:#1abc9c,stroke:#16a085,color:#fff
+    style SPL fill:#34495e,stroke:#2c3e50,color:#fff
+    style DIST fill:#2c3e50,stroke:#1a252f,color:#fff
+        </pre>
+    </div>
+    <div class="page-number">6 / 9</div>
+</div>
+
+<!-- ==================== 圖 7 ==================== -->
+<div class="diagram-page">
+    <div class="diagram-title">圖 7：FNN 模型架構圖</div>
+    <div class="diagram-subtitle">前饋式神經網路 (First FNN)：70 維輸入 → 512 → 256 → 15 類 Softmax 輸出，約 171,535 參數</div>
+    <div class="mermaid-container">
+        <pre class="mermaid">
+graph LR
+    INPUT["Input Layer\n70 特徵"] --> D1["Dense 512\nReLU\n36,352 params"]
+    D1 --> DROP1["Dropout\n0.2"]
+    DROP1 --> D2["Dense 256\nReLU\n131,328 params"]
+    D2 --> DROP2["Dropout\n0.2"]
+    DROP2 --> D3["Dense 15\nzeros init\n3,855 params"]
+    D3 --> OUT["Softmax\n15 類輸出"]
+
+    style INPUT fill:#3498db,stroke:#2980b9,color:#fff
+    style OUT fill:#2ecc71,stroke:#27ae60,color:#fff
+    style D1 fill:#9b59b6,stroke:#8e44ad,color:#fff
+    style D2 fill:#9b59b6,stroke:#8e44ad,color:#fff
+    style D3 fill:#9b59b6,stroke:#8e44ad,color:#fff
+    style DROP1 fill:#e74c3c,stroke:#c0392b,color:#fff
+    style DROP2 fill:#e74c3c,stroke:#c0392b,color:#fff
+        </pre>
+    </div>
+    <div class="page-number">7 / 9</div>
+</div>
+
+<!-- ==================== 圖 8 ==================== -->
+<div class="diagram-page">
+    <div class="diagram-title">圖 8：PSO 演算法詳細流程圖</div>
+    <div class="diagram-subtitle">含冷啟動判斷、粒子重新初始化、適應度計算、速度與位置更新的完整 PSO 流程</div>
+    <div class="mermaid-container">
+        <pre class="mermaid">
+flowchart TD
+    S2(["PSO選擇開始"]) --> CK{"round < 5?\n冷啟動期"}
+    CK --> |"是"| RD["🎲 隨機選擇"]
+    RD --> RT
+
+    CK --> |"否"| CW["計算慣性權重w\n0.9→0.4線性遞減"]
+    CW --> RI["重新初始化粒子\nparticle 0 = 上輪gbest+擾動"]
+    RI --> IS{{"PSO迭代 0~9"}}
+
+    IS --> PL{{"粒子 i = 0~19"}}
+    PL --> FT["計算適應度\nclient_score + diversity\n+ balance"]
+
+    FT --> UP{"fitness > pbest?"}
+    UP --> |"是"| SP["更新pbest"]
+    UP --> |"否"| CG
+
+    SP --> CG{"fitness > gbest?"}
+    CG --> |"是"| SG["更新gbest"]
+    CG --> |"否"| NP
+    SG --> NP{"下一粒子?"}
+    NP --> |"是"| PL
+
+    NP --> |"否"| VU["更新速度與位置\nv=w*v+c1*r1*(pbest-x)\n+c2*r2*(gbest-x)\nx=x+v"]
+
+    VU --> IE{"iter=9?"}
+    IE --> |"否"| IS
+    IE --> |"是"| ST["取gbest的top-n\n對應Client ID"]
+
+    ST --> RT(["返回客戶端子集"])
+
+    style S2 fill:#2ecc71,stroke:#27ae60,color:#000
+    style RT fill:#2ecc71,stroke:#27ae60,color:#000
+    style FT fill:#e94560,stroke:#c70039,color:#fff
+    style VU fill:#f39c12,stroke:#e67e22,color:#000
+    style RI fill:#3498db,stroke:#2980b9,color:#fff
+    style CK fill:#e74c3c,stroke:#c0392b,color:#fff
+        </pre>
+    </div>
+    <div class="page-number">8 / 9</div>
+</div>
+
+<!-- ==================== 圖 9 ==================== -->
+<div class="diagram-page">
+    <div class="diagram-title">圖 9：核心發現總結圖</div>
+    <div class="diagram-subtitle">PSO 客戶端選擇策略在不同場景下的五大核心發現</div>
+    <div class="mermaid-container">
+        <pre class="mermaid">
+graph TD
+    subgraph FINDINGS["🔑 核心發現"]
+        F1["1️⃣ PSO 的真正強項在 Non-IID 場景"]
+        F2["2️⃣ 中高參與率 C≥0.25 是 PSO 的甜蜜點"]
+        F3["3️⃣ 小規模網路 K=50:\nPSO 提升準確率天花板\n最高 +8.98%"]
+        F4["4️⃣ 大規模網路 K=100:\nPSO 加速收斂\n最高快 9 倍"]
+        F5["5️⃣ 極低參與率 C=0.1:\nPSO 有退化風險\n因探索不足"]
+    end
+
+    style FINDINGS fill:#f8f8ff,stroke:#4a4a6a,color:#1a1a2e
+    style F1 fill:#2ecc71,stroke:#27ae60,color:#000
+    style F2 fill:#3498db,stroke:#2980b9,color:#fff
+    style F3 fill:#9b59b6,stroke:#8e44ad,color:#fff
+    style F4 fill:#f39c12,stroke:#e67e22,color:#000
+    style F5 fill:#e74c3c,stroke:#c0392b,color:#fff
+        </pre>
+    </div>
+    <div class="page-number">9 / 9</div>
+</div>
+
+<script>
+    mermaid.initialize({
+        startOnLoad: true,
+        theme: 'default',
+        themeVariables: {
+            fontFamily: 'Noto Sans TC, sans-serif',
+            fontSize: '15px'
+        },
+        flowchart: {
+            useMaxWidth: true,
+            htmlLabels: true,
+            curve: 'basis'
+        },
+        sequence: {
+            useMaxWidth: true,
+            actorMargin: 60,
+            mirrorActors: false
+        }
+    });
+</script>
+
+</body>
+</html>
