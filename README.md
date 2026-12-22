@@ -1,11 +1,10 @@
+[English](README_EN.md) | **繁體中文**
+
 # 基於粒子群最佳化客戶端選擇之聯邦學習網路入侵偵測系統
 
 **PSO-Optimized Client Selection for Federated Learning in Network Intrusion Detection**
 
 本專案是一套聯邦學習（FL）網路入侵偵測系統，使用 **粒子群最佳化（PSO）** 選出每一輪參與訓練的客戶端，取代傳統的隨機抽樣。實驗資料集為 **CIC-IDS2017**（15 類別：BENIGN + 14 種攻擊），重點在 Non-IID 資料分佈下比較 PSO 與隨機選擇的準確率、收斂速度和運算開銷。
-
-> This repository contains the code, results and manuscript for a federated-learning intrusion detection system on CIC-IDS2017. Each round's clients are chosen by Particle Swarm Optimization instead of uniform random sampling. Under Non-IID data with moderate-to-high participation, PSO raises final accuracy by up to ~9 percentage points and speeds up convergence by up to 9×, with typically < 5% compute overhead.
-
 ---
 
 ## 目錄
