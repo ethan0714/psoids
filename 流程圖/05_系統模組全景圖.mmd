@@ -1,0 +1,44 @@
+graph TB
+    subgraph SERVERSIDE["🖥️ 伺服器端"]
+        direction TB
+
+        subgraph PSO_MODULE["PSO 客戶端選擇模組"]
+            PS["PSOClientSelector\npositions: 20xK\nvelocities: 速度矩陣\npbest / gbest"]
+            HT2["ClientHistoryTracker\nparticipation_count\nacc_improvement\nloss_reduction\nclass_distribution"]
+            FIT["適應度函數\n= 0.4 x acc + 0.3 x loss\n+ 0.2 x diversity + 0.1 x freshness"]
+        end
+
+        subgraph GLOBAL["全域模型管理"]
+            GM2["FNN 全域模型\nInput 70 → 512 → 256 → 15"]
+            FEDAVG["FedAvg 加權聚合"]
+            FEDEVAL["聯邦評估"]
+        end
+
+        subgraph DATAMGMT["資料管理"]
+            LOADER["資料載入與前處理"]
+            SPLITTER["資料分割器"]
+            NONIID["Non-IID 分配器"]
+        end
+    end
+
+    subgraph CLIENTSIDE["📱 客戶端"]
+        direction TB
+        LD["本地資料\nIID:15類 / Non-IID:3類"]
+        LM["本地 FNN 模型副本"]
+        LS["本地 SGD 優化器\nlr=0.005, 5 epochs"]
+        LD --> LM --> LS
+    end
+
+    PS --> HT2
+    HT2 --> FIT
+    FIT --> PS
+    PS --> FEDAVG
+    FEDAVG <--> LS
+    FEDEVAL --> HT2
+    LOADER --> SPLITTER --> NONIID --> LD
+
+    style SERVERSIDE fill:#1a1a2e,stroke:#4a4a6a,color:#e0e0e0
+    style CLIENTSIDE fill:#0f3460,stroke:#4a4a6a,color:#e0e0e0
+    style PSO_MODULE fill:#5c1a3a,stroke:#e94560,color:#fff
+    style GLOBAL fill:#2d1b4e,stroke:#8b5cf6,color:#fff
+    style DATAMGMT fill:#1b4332,stroke:#2d6a4f,color:#fff

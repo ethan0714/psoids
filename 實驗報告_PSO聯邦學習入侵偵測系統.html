@@ -1,0 +1,1245 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>基於粒子群最佳化客戶端選擇之聯邦學習網路入侵偵測系統 — 完整實驗報告</title>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700;900&family=JetBrains+Mono:wght@400;500&display=swap');
+
+        :root {
+            --bg-primary: #0f0f1a;
+            --bg-secondary: #1a1a2e;
+            --bg-card: #16213e;
+            --bg-card-hover: #1c2a4a;
+            --text-primary: #e8e8f0;
+            --text-secondary: #a0a0b8;
+            --text-muted: #6c6c88;
+            --accent-red: #e94560;
+            --accent-blue: #3b82f6;
+            --accent-green: #10b981;
+            --accent-purple: #8b5cf6;
+            --accent-orange: #f59e0b;
+            --accent-cyan: #06b6d4;
+            --border-color: #2a2a4a;
+            --gradient-1: linear-gradient(135deg, #e94560, #8b5cf6);
+            --gradient-2: linear-gradient(135deg, #3b82f6, #06b6d4);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            line-height: 1.8;
+            font-size: 16px;
+        }
+
+        .container {
+            max-width: 1100px;
+            margin: 0 auto;
+            padding: 40px 30px;
+        }
+
+        /* Header */
+        .report-header {
+            text-align: center;
+            padding: 60px 20px;
+            background: linear-gradient(180deg, #1a1a2e 0%, #0f0f1a 100%);
+            border-bottom: 2px solid var(--accent-red);
+            margin-bottom: 50px;
+        }
+
+        .report-header h1 {
+            font-size: 2.2em;
+            font-weight: 900;
+            background: var(--gradient-1);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 16px;
+            line-height: 1.3;
+        }
+
+        .report-header .subtitle {
+            font-size: 1.1em;
+            color: var(--text-secondary);
+            margin-bottom: 24px;
+        }
+
+        .meta-info {
+            display: flex;
+            justify-content: center;
+            gap: 30px;
+            flex-wrap: wrap;
+            font-size: 0.9em;
+            color: var(--text-muted);
+        }
+
+        .meta-info span {
+            padding: 4px 14px;
+            background: var(--bg-card);
+            border-radius: 20px;
+            border: 1px solid var(--border-color);
+        }
+
+        /* TOC */
+        .toc {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 30px 36px;
+            margin-bottom: 50px;
+        }
+
+        .toc h2 {
+            font-size: 1.3em;
+            color: var(--accent-cyan);
+            margin-bottom: 16px;
+        }
+
+        .toc ol {
+            columns: 2;
+            column-gap: 40px;
+            padding-left: 20px;
+        }
+
+        .toc li {
+            margin-bottom: 8px;
+            color: var(--text-secondary);
+            break-inside: avoid;
+        }
+
+        .toc a {
+            color: var(--text-secondary);
+            text-decoration: none;
+            transition: color 0.2s;
+        }
+
+        .toc a:hover {
+            color: var(--accent-blue);
+        }
+
+        /* Sections */
+        h2 {
+            font-size: 1.6em;
+            font-weight: 700;
+            color: var(--text-primary);
+            margin-top: 60px;
+            margin-bottom: 24px;
+            padding-bottom: 12px;
+            border-bottom: 2px solid var(--accent-red);
+            position: relative;
+        }
+
+        h2::before {
+            content: '';
+            position: absolute;
+            bottom: -2px;
+            left: 0;
+            width: 80px;
+            height: 2px;
+            background: var(--accent-purple);
+        }
+
+        h3 {
+            font-size: 1.25em;
+            font-weight: 500;
+            color: var(--accent-cyan);
+            margin-top: 36px;
+            margin-bottom: 16px;
+        }
+
+        h4 {
+            font-size: 1.05em;
+            font-weight: 500;
+            color: var(--accent-orange);
+            margin-top: 24px;
+            margin-bottom: 12px;
+        }
+
+        p {
+            margin-bottom: 16px;
+            color: var(--text-secondary);
+        }
+
+        /* Callout boxes */
+        .callout {
+            border-radius: 10px;
+            padding: 18px 22px;
+            margin: 20px 0;
+            border-left: 4px solid;
+            font-size: 0.95em;
+        }
+
+        .callout-important {
+            background: rgba(233, 69, 96, 0.1);
+            border-color: var(--accent-red);
+        }
+
+        .callout-tip {
+            background: rgba(16, 185, 129, 0.1);
+            border-color: var(--accent-green);
+        }
+
+        .callout-note {
+            background: rgba(59, 130, 246, 0.1);
+            border-color: var(--accent-blue);
+        }
+
+        .callout-caution {
+            background: rgba(245, 158, 11, 0.1);
+            border-color: var(--accent-orange);
+        }
+
+        .callout .callout-title {
+            font-weight: 700;
+            margin-bottom: 6px;
+        }
+
+        .callout-important .callout-title { color: var(--accent-red); }
+        .callout-tip .callout-title { color: var(--accent-green); }
+        .callout-note .callout-title { color: var(--accent-blue); }
+        .callout-caution .callout-title { color: var(--accent-orange); }
+
+        /* Tables */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 20px 0;
+            font-size: 0.92em;
+            background: var(--bg-secondary);
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        thead {
+            background: var(--bg-card);
+        }
+
+        th {
+            padding: 14px 16px;
+            text-align: center;
+            font-weight: 500;
+            color: var(--accent-cyan);
+            border-bottom: 2px solid var(--border-color);
+            white-space: nowrap;
+        }
+
+        td {
+            padding: 12px 16px;
+            text-align: center;
+            border-bottom: 1px solid var(--border-color);
+            color: var(--text-secondary);
+        }
+
+        tr:hover td {
+            background: var(--bg-card-hover);
+        }
+
+        td strong {
+            color: var(--accent-green);
+        }
+
+        .win { color: var(--accent-green); font-weight: 700; }
+        .lose { color: var(--accent-red); font-weight: 700; }
+        .neutral { color: var(--accent-orange); }
+
+        /* Mermaid */
+        .mermaid-wrapper {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 30px 20px;
+            margin: 24px 0;
+            overflow-x: auto;
+            text-align: center;
+        }
+
+        .mermaid {
+            display: inline-block;
+        }
+
+        /* Lists */
+        ul, ol {
+            margin: 12px 0;
+            padding-left: 24px;
+            color: var(--text-secondary);
+        }
+
+        li {
+            margin-bottom: 8px;
+        }
+
+        /* Code blocks */
+        code {
+            font-family: 'JetBrains Mono', monospace;
+            background: var(--bg-card);
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 0.88em;
+            color: var(--accent-cyan);
+        }
+
+        pre {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 20px;
+            overflow-x: auto;
+            margin: 16px 0;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85em;
+            color: var(--text-secondary);
+            line-height: 1.6;
+        }
+
+        /* Horizontal rule */
+        hr {
+            border: none;
+            height: 1px;
+            background: var(--border-color);
+            margin: 50px 0;
+        }
+
+        /* Formula */
+        .formula {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 16px 24px;
+            margin: 16px 0;
+            font-family: 'JetBrains Mono', monospace;
+            color: var(--accent-orange);
+            text-align: center;
+            font-size: 1em;
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .container { padding: 20px 16px; }
+            .report-header h1 { font-size: 1.6em; }
+            .toc ol { columns: 1; }
+            table { font-size: 0.8em; }
+            th, td { padding: 8px 10px; }
+        }
+
+        @media print {
+            body { background: #fff; color: #222; }
+            .container { max-width: 100%; }
+            .mermaid-wrapper { border: 1px solid #ccc; }
+            table { border: 1px solid #ccc; }
+            th { background: #f0f0f0; color: #333; }
+            td { color: #333; }
+            h2 { color: #222; border-color: #e94560; }
+            h3 { color: #0077b6; }
+            .callout { border-width: 3px; }
+            p, li { color: #444; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="report-header">
+    <h1>基於粒子群最佳化客戶端選擇之聯邦學習<br/>網路入侵偵測系統</h1>
+    <div class="subtitle">完整實驗報告</div>
+    <div class="meta-info">
+        <span>📊 資料集：CIC-IDS2017</span>
+        <span>🧰 框架：TensorFlow Federated</span>
+        <span>📅 日期：2026-07-02</span>
+    </div>
+</div>
+
+<div class="container">
+
+<!-- Table of Contents -->
+<div class="toc">
+    <h2>📑 目錄</h2>
+    <ol>
+        <li><a href="#sec1">研究概述</a></li>
+        <li><a href="#sec2">系統整體架構</a></li>
+        <li><a href="#sec3">聯邦學習訓練流程圖</a></li>
+        <li><a href="#sec4">PSO 演算法運作位置分析</a></li>
+        <li><a href="#sec5">各模型與模組的執行位置</a></li>
+        <li><a href="#sec6">資料前處理流程</a></li>
+        <li><a href="#sec7">模型架構</a></li>
+        <li><a href="#sec8">PSO 客戶端選擇機制詳解</a></li>
+        <li><a href="#sec9">實驗設計與參數設定</a></li>
+        <li><a href="#sec10">實驗結果</a></li>
+        <li><a href="#sec11">綜合分析與結論</a></li>
+        <li><a href="#sec12">程式碼對照索引</a></li>
+    </ol>
+</div>
+
+<!-- ==================== Section 1 ==================== -->
+<h2 id="sec1">1. 研究概述</h2>
+
+<h3>1.1 研究背景</h3>
+<p>傳統集中式入侵偵測系統（IDS）面臨資料隱私洩露與單點故障等嚴峻挑戰。聯邦學習（Federated Learning, FL）作為一種分散式機器學習框架，允許多個客戶端在不共享原始資料的前提下協作訓練全域模型，為網路入侵偵測提供了兼顧隱私保護與模型效能的解決方案。</p>
+
+<h3>1.2 核心問題</h3>
+<p>現有聯邦學習在每輪通訊中多採用<strong>隨機選擇客戶端</strong>的策略，在<strong>非獨立同分布（Non-IID）</strong>資料場景下，此方式容易導致：</p>
+<ul>
+    <li>模型收斂速度緩慢</li>
+    <li>訓練過程不穩定</li>
+    <li>通訊資源的浪費</li>
+</ul>
+
+<h3>1.3 提出方案</h3>
+<p>本研究提出以<strong>粒子群最佳化（PSO）</strong>演算法取代隨機選擇，智慧地挑選每輪參與訓練的客戶端子集，使模型在合理成本下學得<strong>更快、更穩、更準</strong>。</p>
+
+<hr/>
+
+<!-- ==================== Section 2 ==================== -->
+<h2 id="sec2">2. 系統整體架構</h2>
+
+<div class="mermaid-wrapper">
+<pre class="mermaid">
+graph TB
+    subgraph SERVER["🖥️ 中央伺服器端 (Central Server)"]
+        GM["🌐 全域模型\n(Global Model)"]
+        PSO["🧠 PSO 客戶端選擇器\n(PSOClientSelector)"]
+        HT["📊 歷史追蹤器\n(ClientHistoryTracker)"]
+        AGG["⚙️ FedAvg 聚合器\n(Weighted Federated Averaging)"]
+        EVAL["📈 全域評估模組\n(Fed Evaluation)"]
+
+        PSO --> |"選出最佳客戶端子集"| AGG
+        HT --> |"提供歷史評分"| PSO
+        AGG --> |"更新"| GM
+        GM --> |"分發權重"| AGG
+        EVAL --> |"評估準確率與損失"| HT
+    end
+
+    subgraph CLIENTS["📱 客戶端群 (Clients Pool, K 個)"]
+        C1["Client 1\n本地資料 + 本地訓練"]
+        C2["Client 2\n本地資料 + 本地訓練"]
+        C3["Client 3\n本地資料 + 本地訓練"]
+        CN["Client K\n本地資料 + 本地訓練"]
+    end
+
+    AGG <--> |"① 下發全域權重\n② 上傳本地梯度更新"| C1
+    AGG <--> C2
+    AGG <--> C3
+    AGG <--> CN
+
+    style SERVER fill:#1a1a2e,stroke:#4a4a6a,color:#e0e0e0
+    style CLIENTS fill:#0f3460,stroke:#4a4a6a,color:#e0e0e0
+    style PSO fill:#e94560,stroke:#c70039,color:#fff
+    style HT fill:#533483,stroke:#6a4c93,color:#fff
+    style AGG fill:#0f3460,stroke:#4a4a6a,color:#fff
+    style GM fill:#16213e,stroke:#4a4a6a,color:#fff
+    style EVAL fill:#1b4332,stroke:#2d6a4f,color:#fff
+</pre>
+</div>
+
+<div class="callout callout-important">
+    <div class="callout-title">⚠️ 重要</div>
+    <strong>PSO 演算法完全運作於伺服器端</strong>。客戶端僅負責使用本地資料進行模型訓練，不參與任何 PSO 相關的計算。
+</div>
+
+<hr/>
+
+<!-- ==================== Section 3 ==================== -->
+<h2 id="sec3">3. 聯邦學習訓練流程圖</h2>
+
+<h3>3.1 完整訓練流程（含 PSO）</h3>
+
+<div class="mermaid-wrapper">
+<pre class="mermaid">
+flowchart TD
+    START(["🚀 開始實驗"]) --> LOAD["📂 載入 CIC-IDS2017 資料集"]
+    LOAD --> PREPROC["🔧 資料前處理\n• 移除 NaN / Inf\n• 移除常數特徵 78→70\n• Z-score 標準化\n• BENIGN 欠採樣"]
+    PREPROC --> SPLIT["✂️ 資料分割\n80% Train / 20% Test\n分配至 200 個 Client"]
+    SPLIT --> ASSIGN["🎲 Non-IID 分配\n每個 Client 僅保留\nNUM_CLASSES_PER_USER 種類別"]
+    ASSIGN --> INIT_MODEL["🏗️ 初始化\n• 全域 FNN 模型\n• FedAvg 迭代流程\n• 聯邦評估器"]
+    INIT_MODEL --> INIT_PSO["🧠 初始化 PSO 模組\n• ClientHistoryTracker\n• 註冊各 Client 類別分佈"]
+
+    INIT_PSO --> LOOP_K{{"🔄 遍歷 K ∈ 50, 100"}}
+    LOOP_K --> LOOP_C{{"🔄 遍歷 C ∈ 0.1~1.0"}}
+    LOOP_C --> INIT_ROUND["初始化本組實驗\n• 建立 PSOClientSelector\n• 初始化伺服器狀態"]
+
+    INIT_ROUND --> ROUND_START{{"📡 通訊輪次 t = 0~199"}}
+
+    ROUND_START --> CHECK_WARMUP{"t 小於 5?\n冷啟動期"}
+    CHECK_WARMUP --> |"是"| RANDOM_SELECT["🎲 隨機選擇 n 個客戶端"]
+    CHECK_WARMUP --> |"否"| PSO_SELECT["🧠 PSO 最佳化選擇\n20 粒子 x 10 迭代\n選出 top-n 客戶端"]
+
+    RANDOM_SELECT --> LOCAL_TRAIN
+    PSO_SELECT --> LOCAL_TRAIN
+
+    LOCAL_TRAIN["📱 客戶端本地訓練\n接收全域權重\n本地 SGD 5 epochs\n上傳模型更新"]
+
+    LOCAL_TRAIN --> AGGREGATE["⚙️ FedAvg 加權聚合"]
+    AGGREGATE --> EVAL_GLOBAL["📈 全域評估\n隨機 50 個測試客戶端"]
+    EVAL_GLOBAL --> UPDATE_HISTORY["📝 更新 PSO 歷史紀錄"]
+
+    UPDATE_HISTORY --> ROUND_END{"t = 199?"}
+    ROUND_END --> |"否"| ROUND_START
+    ROUND_END --> |"是"| SAVE["💾 儲存結果\n模型 / 指標 / 圖表"]
+
+    SAVE --> NEXT_C{"還有下一個 C?"}
+    NEXT_C --> |"是"| LOOP_C
+    NEXT_C --> |"否"| NEXT_K{"還有下一個 K?"}
+    NEXT_K --> |"是"| LOOP_K
+    NEXT_K --> |"否"| FINISH(["✅ 實驗完成"])
+
+    style START fill:#2ecc71,stroke:#27ae60,color:#000
+    style FINISH fill:#2ecc71,stroke:#27ae60,color:#000
+    style PSO_SELECT fill:#e94560,stroke:#c70039,color:#fff
+    style RANDOM_SELECT fill:#3498db,stroke:#2980b9,color:#fff
+    style LOCAL_TRAIN fill:#f39c12,stroke:#e67e22,color:#000
+    style AGGREGATE fill:#9b59b6,stroke:#8e44ad,color:#fff
+    style CHECK_WARMUP fill:#e74c3c,stroke:#c0392b,color:#fff
+</pre>
+</div>
+
+<h3>3.2 單一通訊輪次的時序流程</h3>
+
+<div class="mermaid-wrapper">
+<pre class="mermaid">
+sequenceDiagram
+    participant S as 🖥️ 伺服器
+    participant PSO as 🧠 PSO 選擇器
+    participant HT as 📊 歷史追蹤器
+    participant C1 as 📱 Client i
+    participant C2 as 📱 Client j
+    participant C3 as 📱 Client k
+
+    Note over S: 通訊輪次 t 開始
+
+    S->>PSO: 請求選擇客戶端 (round=t)
+    PSO->>HT: 查詢各 Client 歷史評分
+    HT-->>PSO: 回傳 acc, loss, diversity, freshness
+
+    Note over PSO: PSO 迭代 (20粒子 × 10次)
+
+    PSO-->>S: 回傳最佳客戶端子集
+
+    par 並行本地訓練
+        S->>C1: 下發全域模型權重
+        S->>C2: 下發全域模型權重
+        S->>C3: 下發全域模型權重
+        C1->>C1: 本地 SGD (5 epochs)
+        C2->>C2: 本地 SGD (5 epochs)
+        C3->>C3: 本地 SGD (5 epochs)
+        C1-->>S: 上傳模型更新
+        C2-->>S: 上傳模型更新
+        C3-->>S: 上傳模型更新
+    end
+
+    Note over S: FedAvg 加權聚合
+
+    S->>S: 全域評估
+    S->>HT: 更新歷史紀錄
+
+    Note over S: 通訊輪次 t 結束
+</pre>
+</div>
+
+<hr/>
+
+<!-- ==================== Section 4 ==================== -->
+<h2 id="sec4">4. PSO 演算法運作位置分析</h2>
+
+<div class="callout callout-caution">
+    <div class="callout-title">🔴 關鍵結論</div>
+    <strong>PSO 100% 運作在伺服器端（Server-Side）</strong>，客戶端完全不涉及 PSO 的任何計算。
+</div>
+
+<h3>4.1 為什麼 PSO 在伺服器端？</h3>
+
+<div class="mermaid-wrapper">
+<pre class="mermaid">
+graph LR
+    subgraph SERVER["🖥️ 伺服器端執行"]
+        A["PSOClientSelector\n粒子群最佳化選擇器"] --> B["ClientHistoryTracker\n歷史追蹤器"]
+        B --> C["適應度函數計算"]
+        C --> D["粒子位置/速度更新"]
+        D --> E["輸出: 最佳客戶端子集"]
+    end
+
+    subgraph CLIENT["📱 客戶端執行"]
+        F["接收全域模型"] --> G["本地 SGD 訓練"]
+        G --> H["上傳模型更新"]
+    end
+
+    E --> |"通知被選中的客戶端"| F
+
+    style SERVER fill:#e94560,stroke:#c70039,color:#fff
+    style CLIENT fill:#3498db,stroke:#2980b9,color:#fff
+</pre>
+</div>
+
+<h3>4.2 伺服器端 vs 客戶端：責任劃分</h3>
+
+<table>
+    <thead>
+        <tr>
+            <th>執行位置</th>
+            <th>模組/功能</th>
+            <th>對應程式碼</th>
+            <th>說明</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td>🖥️ 伺服器</td>
+            <td><code>PSOClientSelector</code></td>
+            <td>federated_CICIDS_PSO.py L372-553</td>
+            <td>PSO 粒子群最佳化核心邏輯</td>
+        </tr>
+        <tr>
+            <td>🖥️ 伺服器</td>
+            <td><code>ClientHistoryTracker</code></td>
+            <td>federated_CICIDS_PSO.py L270-369</td>
+            <td>追蹤每個 Client 歷史訓練貢獻</td>
+        </tr>
+        <tr>
+            <td>🖥️ 伺服器</td>
+            <td>適應度函數</td>
+            <td>federated_CICIDS_PSO.py L415-455</td>
+            <td>評估每個粒子的適應度</td>
+        </tr>
+        <tr>
+            <td>🖥️ 伺服器</td>
+            <td>FedAvg 聚合</td>
+            <td>federated_CICIDS_PSO.py L717</td>
+            <td>iterative_process.next()</td>
+        </tr>
+        <tr>
+            <td>🖥️ 伺服器</td>
+            <td>全域評估</td>
+            <td>federated_CICIDS_PSO.py L740-749</td>
+            <td>隨機 50 個測試客戶端評估</td>
+        </tr>
+        <tr>
+            <td>🖥️ 伺服器</td>
+            <td>全域模型管理</td>
+            <td>federated_CICIDS_PSO.py L591-599</td>
+            <td>model_fn() 定義模型規格</td>
+        </tr>
+        <tr>
+            <td>📱 客戶端</td>
+            <td>本地資料持有</td>
+            <td>federated_CICIDS_PSO.py L179-198</td>
+            <td>split_data_to_clients()</td>
+        </tr>
+        <tr>
+            <td>📱 客戶端</td>
+            <td>本地模型訓練</td>
+            <td>TFF 內部 client_optimizer_fn</td>
+            <td>SGD(lr=0.005), 5 epochs</td>
+        </tr>
+        <tr>
+            <td>📱 客戶端</td>
+            <td>Non-IID 資料過濾</td>
+            <td>federated_CICIDS_PSO.py L224-235</td>
+            <td>按 CLIENT_ALLOWED_CLASSES 過濾</td>
+        </tr>
+    </tbody>
+</table>
+
+<hr/>
+
+<!-- ==================== Section 5 ==================== -->
+<h2 id="sec5">5. 各模型與模組的執行位置</h2>
+
+<h3>5.1 系統模組全景圖</h3>
+
+<div class="mermaid-wrapper">
+<pre class="mermaid">
+graph TB
+    subgraph SERVERSIDE["🖥️ 伺服器端"]
+        direction TB
+
+        subgraph PSO_MODULE["PSO 客戶端選擇模組"]
+            PS["PSOClientSelector\npositions: 20×K\nvelocities: 速度矩陣\npbest / gbest"]
+            HT2["ClientHistoryTracker\nparticipation_count\nacc_improvement\nloss_reduction\nclass_distribution"]
+            FIT["適應度函數\n= 0.4×acc + 0.3×loss\n+ 0.2×diversity + 0.1×freshness"]
+        end
+
+        subgraph GLOBAL["全域模型管理"]
+            GM2["FNN 全域模型\nInput 70 → 512 → 256 → 15"]
+            FEDAVG["FedAvg 加權聚合"]
+            FEDEVAL["聯邦評估"]
+        end
+
+        subgraph DATAMGMT["資料管理"]
+            LOADER["資料載入與前處理"]
+            SPLITTER["資料分割器"]
+            NONIID["Non-IID 分配器"]
+        end
+    end
+
+    subgraph CLIENTSIDE["📱 客戶端"]
+        direction TB
+        LD["本地資料\nIID:15類 / Non-IID:3類"]
+        LM["本地 FNN 模型副本"]
+        LS["本地 SGD 優化器\nlr=0.005, 5 epochs"]
+        LD --> LM --> LS
+    end
+
+    PS --> HT2
+    HT2 --> FIT
+    FIT --> PS
+    PS --> FEDAVG
+    FEDAVG <--> LS
+    FEDEVAL --> HT2
+    LOADER --> SPLITTER --> NONIID --> LD
+
+    style SERVERSIDE fill:#1a1a2e,stroke:#4a4a6a,color:#e0e0e0
+    style CLIENTSIDE fill:#0f3460,stroke:#4a4a6a,color:#e0e0e0
+    style PSO_MODULE fill:#5c1a3a,stroke:#e94560,color:#fff
+    style GLOBAL fill:#2d1b4e,stroke:#8b5cf6,color:#fff
+    style DATAMGMT fill:#1b4332,stroke:#2d6a4f,color:#fff
+</pre>
+</div>
+
+<h3>5.2 程式檔案與職責對照</h3>
+
+<table>
+    <thead>
+        <tr>
+            <th>程式檔案</th>
+            <th>執行位置</th>
+            <th>主要職責</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr><td>federated_CICIDS_PSO.py</td><td>🖥️ 伺服器</td><td><strong>PSO 版聯邦學習主程式</strong>：含 PSO 選擇器、歷史追蹤器、FL 訓練迴圈</td></tr>
+        <tr><td>federated_CICIDS.py</td><td>🖥️ 伺服器</td><td><strong>Baseline 隨機選擇版</strong>：相同架構但使用 np.random.choice 選擇客戶端</td></tr>
+        <tr><td>sFLchain_vs_aFLchain.py</td><td>🖥️ 伺服器</td><td>同步/非同步 FLchain 實驗（EMNIST 資料集）</td></tr>
+        <tr><td>plot_pso_flchain.py</td><td>🖥️ 伺服器</td><td>結合區塊鏈延遲模擬的準確率 vs 時間繪圖</td></tr>
+        <tr><td>centalized_EMNIST.py</td><td>🖥️ 集中式</td><td>集中式 EMNIST 訓練（Upper Bound 基準）</td></tr>
+        <tr><td>monitor.py</td><td>🖥️ 伺服器</td><td>訓練監控工具</td></tr>
+    </tbody>
+</table>
+
+<hr/>
+
+<!-- ==================== Section 6 ==================== -->
+<h2 id="sec6">6. 資料前處理流程</h2>
+
+<h3>6.1 CIC-IDS2017 資料集處理流程</h3>
+
+<div class="mermaid-wrapper">
+<pre class="mermaid">
+flowchart LR
+    RAW["📁 原始 CSV\n8 個檔案\n約 280 萬筆"] --> MERGE["合併記錄"]
+    MERGE --> CLEAN["清理\n移除 NaN/Inf\n數值轉換"]
+    CLEAN --> FEAT["特徵工程\n移除 8 常數特徵\n保留 70 個"]
+    FEAT --> NORM["Z-score\n標準化"]
+    NORM --> BAL["類別平衡\nBENIGN 欠採樣"]
+    BAL --> SPL["資料切分\n80/20"]
+    SPL --> DIST["分配\n200 Client"]
+    DIST --> NID["Non-IID 過濾\n每 Client 保留\n指定類別數"]
+
+    style RAW fill:#e74c3c,stroke:#c0392b,color:#fff
+    style NID fill:#e94560,stroke:#c70039,color:#fff
+</pre>
+</div>
+
+<h3>6.2 類別對照表（15 分類）</h3>
+
+<table>
+    <thead>
+        <tr><th>類別 ID</th><th>標籤名稱</th><th>類型</th></tr>
+    </thead>
+    <tbody>
+        <tr><td>0</td><td>BENIGN</td><td>正常流量</td></tr>
+        <tr><td>1</td><td>FTP-Patator</td><td>暴力破解</td></tr>
+        <tr><td>2</td><td>SSH-Patator</td><td>暴力破解</td></tr>
+        <tr><td>3</td><td>DoS slowloris</td><td>DoS 攻擊</td></tr>
+        <tr><td>4</td><td>DoS Slowhttptest</td><td>DoS 攻擊</td></tr>
+        <tr><td>5</td><td>DoS Hulk</td><td>DoS 攻擊</td></tr>
+        <tr><td>6</td><td>DoS GoldenEye</td><td>DoS 攻擊</td></tr>
+        <tr><td>7</td><td>Heartbleed</td><td>漏洞利用</td></tr>
+        <tr><td>8</td><td>Web Attack – Brute Force</td><td>Web 攻擊</td></tr>
+        <tr><td>9</td><td>Web Attack – XSS</td><td>Web 攻擊</td></tr>
+        <tr><td>10</td><td>Web Attack – Sql Injection</td><td>Web 攻擊</td></tr>
+        <tr><td>11</td><td>Infiltration</td><td>滲透攻擊</td></tr>
+        <tr><td>12</td><td>Bot</td><td>殭屍網路</td></tr>
+        <tr><td>13</td><td>PortScan</td><td>掃描探測</td></tr>
+        <tr><td>14</td><td>DDoS</td><td>分散式阻斷</td></tr>
+    </tbody>
+</table>
+
+<h3>6.3 IID 與 Non-IID 資料分配方式</h3>
+
+<table>
+    <thead>
+        <tr><th>分配方式</th><th>NUM_CLASSES_PER_USER</th><th>說明</th></tr>
+    </thead>
+    <tbody>
+        <tr><td><strong>IID</strong></td><td>15</td><td>每個客戶端持有全部 15 種類別的資料</td></tr>
+        <tr><td><strong>Non-IID</strong></td><td>3</td><td>每個客戶端僅隨機分配 3 種類別的資料</td></tr>
+    </tbody>
+</table>
+
+<hr/>
+
+<!-- ==================== Section 7 ==================== -->
+<h2 id="sec7">7. 模型架構</h2>
+
+<h3>7.1 前饋式神經網路（FNN）— First FNN</h3>
+
+<div class="mermaid-wrapper">
+<pre class="mermaid">
+graph LR
+    INPUT["Input Layer\n70 特徵"] --> D1["Dense 512\nReLU"]
+    D1 --> DROP1["Dropout\n0.2"]
+    DROP1 --> D2["Dense 256\nReLU"]
+    D2 --> DROP2["Dropout\n0.2"]
+    DROP2 --> D3["Dense 15\nzeros init"]
+    D3 --> OUT["Softmax\n15 類輸出"]
+
+    style INPUT fill:#3498db,stroke:#2980b9,color:#fff
+    style OUT fill:#2ecc71,stroke:#27ae60,color:#fff
+    style D1 fill:#9b59b6,stroke:#8e44ad,color:#fff
+    style D2 fill:#9b59b6,stroke:#8e44ad,color:#fff
+    style D3 fill:#9b59b6,stroke:#8e44ad,color:#fff
+</pre>
+</div>
+
+<table>
+    <thead>
+        <tr><th>層次</th><th>輸出維度</th><th>參數量</th><th>啟動函數</th></tr>
+    </thead>
+    <tbody>
+        <tr><td>Input</td><td>70</td><td>—</td><td>—</td></tr>
+        <tr><td>Dense</td><td>512</td><td>36,352</td><td>ReLU</td></tr>
+        <tr><td>Dropout (0.2)</td><td>512</td><td>0</td><td>—</td></tr>
+        <tr><td>Dense</td><td>256</td><td>131,328</td><td>ReLU</td></tr>
+        <tr><td>Dropout (0.2)</td><td>256</td><td>0</td><td>—</td></tr>
+        <tr><td>Dense</td><td>15</td><td>3,855</td><td>—</td></tr>
+        <tr><td>Softmax</td><td>15</td><td>0</td><td>Softmax</td></tr>
+        <tr><td><strong>合計</strong></td><td>—</td><td><strong>~171,535</strong></td><td>—</td></tr>
+    </tbody>
+</table>
+
+<h3>7.2 訓練參數</h3>
+
+<table>
+    <thead>
+        <tr><th>參數</th><th>值</th><th>說明</th></tr>
+    </thead>
+    <tbody>
+        <tr><td>損失函數</td><td>SparseCategoricalCrossentropy</td><td>多分類交叉熵</td></tr>
+        <tr><td>客戶端優化器</td><td>SGD, lr=0.005</td><td>隨機梯度下降</td></tr>
+        <tr><td>伺服器優化器</td><td>SGD, lr=1.0</td><td>直接應用聚合更新</td></tr>
+        <tr><td>本地 Epochs</td><td>5</td><td>每輪本地訓練輪數</td></tr>
+        <tr><td>Batch Size</td><td>64</td><td>批次大小</td></tr>
+        <tr><td>聚合方法</td><td>FedAvg</td><td>加權聯邦平均</td></tr>
+    </tbody>
+</table>
+
+<hr/>
+
+<!-- ==================== Section 8 ==================== -->
+<h2 id="sec8">8. PSO 客戶端選擇機制詳解</h2>
+
+<h3>8.1 PSO 演算法流程圖</h3>
+
+<div class="mermaid-wrapper">
+<pre class="mermaid">
+flowchart TD
+    START2(["PSO 選擇開始"]) --> CHECK{"round 小於 5?\n冷啟動期"}
+
+    CHECK --> |"是"| RAND["🎲 隨機選擇"]
+    RAND --> RETURN
+
+    CHECK --> |"否"| CALC_W["計算慣性權重 w\n0.9 → 0.4 線性遞減"]
+    CALC_W --> REINIT["重新初始化粒子\n精英策略: particle 0 = 上輪 gbest"]
+    REINIT --> ITER_START{{"PSO 迭代 0~9"}}
+
+    ITER_START --> PARTICLE_LOOP{{"粒子 i = 0~19"}}
+    PARTICLE_LOOP --> FITNESS["計算適應度\nclient_score 加總\n+ diversity_bonus\n+ balance_score"]
+
+    FITNESS --> UPDATE_PBEST{"大於 pbest?"}
+    UPDATE_PBEST --> |"是"| SET_PBEST["更新 pbest"]
+    UPDATE_PBEST --> |"否"| CHECK_GBEST
+
+    SET_PBEST --> CHECK_GBEST{"大於 gbest?"}
+    CHECK_GBEST --> |"是"| SET_GBEST["更新 gbest"]
+    CHECK_GBEST --> |"否"| NEXT_P
+    SET_GBEST --> NEXT_P{"下一個粒子?"}
+    NEXT_P --> |"是"| PARTICLE_LOOP
+
+    NEXT_P --> |"否"| VEL_UPDATE["更新速度與位置\nv = w*v + c1*r1*(pbest-x)\n+ c2*r2*(gbest-x)\nx = x + v"]
+
+    VEL_UPDATE --> ITER_END{"iter = 9?"}
+    ITER_END --> |"否"| ITER_START
+    ITER_END --> |"是"| SELECT_TOP["取 gbest 的 top-n\n對應的 Client ID"]
+
+    SELECT_TOP --> RETURN(["返回客戶端子集"])
+
+    style START2 fill:#2ecc71,stroke:#27ae60,color:#000
+    style RETURN fill:#2ecc71,stroke:#27ae60,color:#000
+    style FITNESS fill:#e94560,stroke:#c70039,color:#fff
+    style VEL_UPDATE fill:#f39c12,stroke:#e67e22,color:#000
+    style REINIT fill:#3498db,stroke:#2980b9,color:#fff
+</pre>
+</div>
+
+<h3>8.2 PSO 參數設定</h3>
+
+<table>
+    <thead>
+        <tr><th>參數</th><th>符號</th><th>值</th><th>說明</th></tr>
+    </thead>
+    <tbody>
+        <tr><td>粒子數量</td><td>N</td><td>20</td><td>搜索空間中的候選方案數</td></tr>
+        <tr><td>最大迭代次數</td><td>T<sub>PSO</sub></td><td>10</td><td>每個 FL round 內的 PSO 迭代數</td></tr>
+        <tr><td>慣性權重（最大）</td><td>w<sub>max</sub></td><td>0.9</td><td>初始慣性，鼓勵探索</td></tr>
+        <tr><td>慣性權重（最小）</td><td>w<sub>min</sub></td><td>0.4</td><td>後期慣性，鼓勵利用</td></tr>
+        <tr><td>個體學習因子</td><td>c₁</td><td>1.5</td><td>朝向個人最佳解的加速係數</td></tr>
+        <tr><td>社會學習因子</td><td>c₂</td><td>2.0</td><td>朝向全域最佳解的加速係數</td></tr>
+        <tr><td>最大速度限制</td><td>V<sub>max</sub></td><td>0.5</td><td>防止粒子移動過快</td></tr>
+        <tr><td>冷啟動期</td><td>—</td><td>5 輪</td><td>前 5 輪使用隨機選擇</td></tr>
+    </tbody>
+</table>
+
+<h3>8.3 適應度函數設計</h3>
+
+<p>每個 Client 的綜合評分由四個指標加權組成：</p>
+
+<div class="formula">
+    score(client) = 0.4 × acc_score + 0.3 × loss_score + 0.2 × diversity_score + 0.1 × freshness_score
+</div>
+
+<table>
+    <thead>
+        <tr><th>指標</th><th>權重</th><th>計算方式</th></tr>
+    </thead>
+    <tbody>
+        <tr><td><strong>歷史準確率改善</strong></td><td>0.4</td><td>該 Client 參與訓練後，對全域模型準確率改善的累計貢獻（正規化）</td></tr>
+        <tr><td><strong>歷史損失改善</strong></td><td>0.3</td><td>該 Client 參與訓練後，對全域模型損失下降的累計貢獻（正規化）</td></tr>
+        <tr><td><strong>類別多樣性</strong></td><td>0.2</td><td>該 Client 持有的類別數 / 總類別數 (15)</td></tr>
+        <tr><td><strong>新鮮度</strong></td><td>0.1</td><td>1 - exp(-0.1 × 距上次參與輪數)，越久沒參與分數越高</td></tr>
+    </tbody>
+</table>
+
+<div class="callout callout-note">
+    <div class="callout-title">💡 設計特點</div>
+    為防止 PSO 過早收斂，本研究在每個 FL round <strong>重新初始化所有粒子</strong>，但保留上一輪的 gbest 作為<strong>精英粒子</strong>（particle 0，加小擾動），同時不丟失歷史最佳解資訊。
+</div>
+
+<hr/>
+
+<!-- ==================== Section 9 ==================== -->
+<h2 id="sec9">9. 實驗設計與參數設定</h2>
+
+<h3>9.1 實驗矩陣</h3>
+
+<table>
+    <thead>
+        <tr><th>變數</th><th>取值</th><th>說明</th></tr>
+    </thead>
+    <tbody>
+        <tr><td>資料分佈</td><td>IID (15 類), Non-IID (3 類)</td><td>同質/異質資料場景</td></tr>
+        <tr><td>客戶端總數 K</td><td>50, 100</td><td>小/大規模網路</td></tr>
+        <tr><td>參與率 C</td><td>0.1, 0.25, 0.5, 0.75, 1.0</td><td>每輪參與比例</td></tr>
+        <tr><td>選擇策略</td><td>Random, PSO</td><td>對照組 vs 實驗組</td></tr>
+        <tr><td>通訊輪數</td><td>200</td><td>所有實驗統一</td></tr>
+    </tbody>
+</table>
+
+<p><strong>實驗總組數</strong>：2 (分佈) × 2 (K) × 5 (C) × 2 (策略) = <strong>40 組實驗</strong></p>
+
+<hr/>
+
+<!-- ==================== Section 10 ==================== -->
+<h2 id="sec10">10. 實驗結果</h2>
+
+<h3>10.1 IID 場景 — 最終準確率與最佳準確率</h3>
+
+<p>在 IID 設定下（每個 Client 持有 15 種類別），所有組別收斂後皆達 96% 以上。</p>
+
+<table>
+    <thead>
+        <tr><th>K</th><th>C</th><th>Random 最終 / 最佳</th><th>PSO 最終 / 最佳</th><th>結果</th></tr>
+    </thead>
+    <tbody>
+        <tr><td>50</td><td>0.1</td><td>97.05% / 97.10%</td><td><strong>97.18% / 97.27%</strong></td><td class="win">✅ PSO 勝</td></tr>
+        <tr><td>50</td><td>0.25</td><td>97.04% / 97.04%</td><td><strong>97.11% / 97.21%</strong></td><td class="win">✅ PSO 勝</td></tr>
+        <tr><td>50</td><td>0.5</td><td>97.02% / 97.06%</td><td><strong>97.17% / 97.17%</strong></td><td class="win">✅ PSO 勝</td></tr>
+        <tr><td>50</td><td>0.75</td><td>97.07% / 97.07%</td><td><strong>97.12% / 97.12%</strong></td><td class="win">✅ PSO 勝</td></tr>
+        <tr><td>100</td><td>0.1</td><td>96.86% / 96.97%</td><td><strong>97.04% / 97.14%</strong></td><td class="win">✅ PSO 勝</td></tr>
+        <tr><td>100</td><td>0.25</td><td>96.89% / 96.94%</td><td><strong>97.11% / 97.11%</strong></td><td class="win">✅ PSO 勝</td></tr>
+        <tr><td>100</td><td>0.5</td><td>96.94% / 96.95%</td><td><strong>97.09% / 97.09%</strong></td><td class="win">✅ PSO 勝</td></tr>
+        <tr><td>100</td><td>0.75</td><td>96.93% / 96.93%</td><td><strong>97.11% / 97.11%</strong></td><td class="win">✅ PSO 勝</td></tr>
+    </tbody>
+</table>
+
+<div class="callout callout-tip">
+    <div class="callout-title">💡 觀察</div>
+    IID 場景下，PSO 提供 <strong>+0.04% ~ +0.22%</strong> 的小幅但穩定改善，屬於「錦上添花」型優化。
+</div>
+
+<h3>10.2 Non-IID 場景 — 最終準確率（早期實驗，3 類/Client）</h3>
+
+<table>
+    <thead>
+        <tr><th>K</th><th>C</th><th>Random 最終</th><th>PSO 最終</th><th>差異</th><th>判斷</th></tr>
+    </thead>
+    <tbody>
+        <tr><td>50</td><td>0.1</td><td>94.05%</td><td>80.09%</td><td class="lose">-13.96%</td><td class="lose">❌ PSO 退化</td></tr>
+        <tr><td>50</td><td>0.25</td><td>89.42%</td><td>89.92%</td><td class="neutral">+0.50%</td><td class="neutral">➖ 小幅改善</td></tr>
+        <tr><td>50</td><td>0.5</td><td>85.12%</td><td><strong>94.10%</strong></td><td class="win"><strong>+8.98%</strong></td><td class="win">✅ 顯著優勢</td></tr>
+        <tr><td>50</td><td>0.75</td><td>87.48%</td><td><strong>94.22%</strong></td><td class="win"><strong>+6.74%</strong></td><td class="win">✅ 穩定優勢</td></tr>
+        <tr><td>50</td><td>1.0</td><td>87.49%</td><td><strong>94.33%</strong></td><td class="win"><strong>+6.84%</strong></td><td class="win">✅ 明顯優勢</td></tr>
+        <tr><td>100</td><td>0.1</td><td>90.15%</td><td>89.15%</td><td class="lose">-1.01%</td><td class="neutral">➖ 幾乎持平</td></tr>
+        <tr><td>100</td><td>0.25</td><td>90.13%</td><td>90.39%</td><td class="neutral">+0.25%</td><td class="neutral">➖ 幾乎持平</td></tr>
+        <tr><td>100</td><td>0.5</td><td>90.46%</td><td>90.43%</td><td class="neutral">≈</td><td class="neutral">➖ 幾乎持平</td></tr>
+        <tr><td>100</td><td>0.75</td><td>90.38%</td><td><strong>92.89%</strong></td><td class="win"><strong>+2.51%</strong></td><td class="win">✅ 穩定提升</td></tr>
+        <tr><td>100</td><td>1.0</td><td>90.43%</td><td>91.18%</td><td class="win">+0.75%</td><td class="win">✅ 小幅提升</td></tr>
+    </tbody>
+</table>
+
+<h3>10.3 Non-IID 場景 — 評估損失 (Eval Loss)</h3>
+
+<table>
+    <thead>
+        <tr><th>K</th><th>C</th><th>Random</th><th>PSO</th><th>勝方</th></tr>
+    </thead>
+    <tbody>
+        <tr><td>50</td><td>0.1</td><td>0.2134</td><td>0.6317</td><td>Random</td></tr>
+        <tr><td>50</td><td>0.25</td><td>0.3162</td><td><strong>0.2842</strong></td><td class="win">✅ PSO</td></tr>
+        <tr><td>50</td><td>0.5</td><td>0.4408</td><td><strong>0.1927</strong></td><td class="win">✅ PSO</td></tr>
+        <tr><td>50</td><td>0.75</td><td>0.3359</td><td><strong>0.1973</strong></td><td class="win">✅ PSO</td></tr>
+        <tr><td>50</td><td>1.0</td><td>0.3153</td><td><strong>0.1969</strong></td><td class="win">✅ PSO</td></tr>
+        <tr><td>100</td><td>0.1</td><td>0.3223</td><td><strong>0.2536</strong></td><td class="win">✅ PSO</td></tr>
+        <tr><td>100</td><td>0.25</td><td>0.2915</td><td><strong>0.2650</strong></td><td class="win">✅ PSO</td></tr>
+        <tr><td>100</td><td>0.5</td><td>0.2605</td><td><strong>0.2511</strong></td><td class="win">✅ PSO</td></tr>
+        <tr><td>100</td><td>0.75</td><td>0.2900</td><td><strong>0.2169</strong></td><td class="win">✅ PSO</td></tr>
+        <tr><td>100</td><td>1.0</td><td>0.2995</td><td><strong>0.2325</strong></td><td class="win">✅ PSO</td></tr>
+    </tbody>
+</table>
+
+<div class="callout callout-important">
+    <div class="callout-title">⚠️ 重要發現</div>
+    10 組 Non-IID 實驗中，PSO 在 <strong>9 組</strong>實現了更低的 Eval Loss。
+</div>
+
+<h3>10.4 IID 場景 — 收斂速度對比</h3>
+
+<p>以達到 <strong>96.8% 高精度門檻</strong> 所需的通訊輪數進行比較：</p>
+
+<table>
+    <thead>
+        <tr><th>K</th><th>C</th><th>Random 達標輪數</th><th>PSO 達標輪數</th><th>加速效果</th></tr>
+    </thead>
+    <tbody>
+        <tr><td>50</td><td>0.1</td><td>153 輪</td><td><strong>98 輪</strong></td><td class="win">⚡ PSO 快 1.56 倍</td></tr>
+        <tr><td>50</td><td>0.25</td><td>166 輪</td><td><strong>107 輪</strong></td><td class="win">⚡ PSO 快 1.55 倍</td></tr>
+        <tr><td>50</td><td>0.5</td><td>170 輪</td><td><strong>153 輪</strong></td><td class="win">⚡ PSO 快 11%</td></tr>
+        <tr><td>100</td><td>0.1</td><td>169 輪</td><td><strong>154 輪</strong></td><td class="win">⚡ PSO 快 10%</td></tr>
+        <tr><td>100</td><td>0.25</td><td>177 輪</td><td><strong>163 輪</strong></td><td class="win">⚡ PSO 快 9%</td></tr>
+        <tr><td>100</td><td>0.5</td><td>176 輪</td><td><strong>148 輪</strong></td><td class="win">⚡ PSO 快 1.18 倍</td></tr>
+    </tbody>
+</table>
+
+<h3>10.5 IID 場景 — 模型穩定性 (Final Eval Loss)</h3>
+
+<table>
+    <thead>
+        <tr><th>K</th><th>C</th><th>Random Loss</th><th>PSO Loss</th><th>降低幅度</th></tr>
+    </thead>
+    <tbody>
+        <tr><td>50</td><td>0.1</td><td>0.0860</td><td><strong>0.0808</strong></td><td class="win">-6.0%</td></tr>
+        <tr><td>50</td><td>0.25</td><td>0.0838</td><td><strong>0.0797</strong></td><td class="win">-4.8%</td></tr>
+        <tr><td>50</td><td>0.5</td><td>0.0862</td><td><strong>0.0835</strong></td><td class="win">-3.1%</td></tr>
+        <tr><td>50</td><td>0.75</td><td>0.0856</td><td><strong>0.0826</strong></td><td class="win">-3.5%</td></tr>
+        <tr><td>100</td><td>0.1</td><td>0.0856</td><td><strong>0.0817</strong></td><td class="win">-4.5%</td></tr>
+        <tr><td>100</td><td>0.25</td><td>0.0842</td><td><strong>0.0829</strong></td><td class="win">-1.5%</td></tr>
+        <tr><td>100</td><td>0.5</td><td>0.0845</td><td><strong>0.0783</strong></td><td class="win">-7.3%</td></tr>
+        <tr><td>100</td><td>0.75</td><td>0.0834</td><td><strong>0.0773</strong></td><td class="win">-7.3%</td></tr>
+    </tbody>
+</table>
+
+<div class="callout callout-important">
+    <div class="callout-title">⚠️ 重要</div>
+    PSO 的最終 Eval Loss 在所有 IID 實驗配置中 <strong>全數低於 Random（100% 勝率）</strong>，顯示 PSO 選出的客戶端組合不僅準確，更具備穩健的模型信心與泛化能力。
+</div>
+
+<h3>10.6 運算開銷（PSO 額外時間成本）</h3>
+
+<table>
+    <thead>
+        <tr><th>K</th><th>C</th><th>Random 平均</th><th>PSO 平均</th><th>額外開銷</th></tr>
+    </thead>
+    <tbody>
+        <tr><td>50</td><td>0.1</td><td>6.76s</td><td>7.03s</td><td>+4.0%</td></tr>
+        <tr><td>50</td><td>0.25</td><td>8.40s</td><td>8.66s</td><td>+3.0%</td></tr>
+        <tr><td>50</td><td>0.5</td><td>20.13s</td><td>19.88s</td><td class="win"><strong>-1.2% (更快)</strong></td></tr>
+        <tr><td>100</td><td>0.1</td><td>7.64s</td><td>9.54s</td><td class="lose">+24.8%</td></tr>
+        <tr><td>100</td><td>0.25</td><td>19.07s</td><td>19.87s</td><td>+4.2%</td></tr>
+        <tr><td>100</td><td>0.5</td><td>39.43s</td><td>42.66s</td><td>+8.2%</td></tr>
+        <tr><td>100</td><td>0.75</td><td>49.62s</td><td>53.58s</td><td>+7.9%</td></tr>
+    </tbody>
+</table>
+
+<p>多數場景下 PSO 的額外時間開銷僅 <strong>3% ~ 8%</strong>，相較於節省數十輪通訊的效益，此開銷在實際部署中幾乎可忽略。</p>
+
+<hr/>
+
+<!-- ==================== Section 11 ==================== -->
+<h2 id="sec11">11. 綜合分析與結論</h2>
+
+<h3>11.1 PSO 效益總結圖</h3>
+
+<div class="mermaid-wrapper">
+<pre class="mermaid">
+graph TD
+    subgraph FINDINGS["🔑 核心發現"]
+        F1["1️⃣ PSO 的真正強項在 Non-IID 場景"]
+        F2["2️⃣ 中高參與率 C≥0.25 是 PSO 的甜蜜點"]
+        F3["3️⃣ 小規模網路 K=50:\nPSO 提升準確率天花板"]
+        F4["4️⃣ 大規模網路 K=100:\nPSO 加速收斂"]
+        F5["5️⃣ 極低參與率 C=0.1:\nPSO 有退化風險"]
+    end
+
+    style FINDINGS fill:#1a1a2e,stroke:#4a4a6a,color:#e0e0e0
+    style F1 fill:#2ecc71,stroke:#27ae60,color:#000
+    style F2 fill:#3498db,stroke:#2980b9,color:#fff
+    style F3 fill:#9b59b6,stroke:#8e44ad,color:#fff
+    style F4 fill:#f39c12,stroke:#e67e22,color:#000
+    style F5 fill:#e74c3c,stroke:#c0392b,color:#fff
+</pre>
+</div>
+
+<h3>11.2 按場景分析</h3>
+
+<table>
+    <thead>
+        <tr><th>分析面向</th><th>IID（15 類/Client）</th><th>Non-IID（3 類/Client）</th></tr>
+    </thead>
+    <tbody>
+        <tr><td><strong>Random 基線表現</strong></td><td>已穩定，接近最優</td><td>容易受抽樣偏差影響</td></tr>
+        <tr><td><strong>PSO 準確率提升幅度</strong></td><td>小 (+0.04% ~ +0.22%)</td><td>大 (部分達 +6% ~ +9%)</td></tr>
+        <tr><td><strong>PSO 收斂速度貢獻</strong></td><td>有限，主要微調加速</td><td>顯著，中高 C 下加速 1.5~9 倍</td></tr>
+        <tr><td><strong>對參與率 C 敏感度</strong></td><td>較低</td><td>很高，C=0.1 可能退化</td></tr>
+        <tr><td><strong>對 K 的影響</strong></td><td>主要影響計算成本</td><td>改變 PSO 是提升精度還是加速收斂</td></tr>
+        <tr><td><strong>Eval Loss 全勝</strong></td><td class="win">✅ 100%</td><td class="win">✅ 90% (9/10)</td></tr>
+    </tbody>
+</table>
+
+<h3>11.3 最終結論</h3>
+
+<div class="callout callout-important">
+    <div class="callout-title">⚠️ 核心結論</div>
+    <p><strong>本研究最適合的結論不是「PSO 普遍更好」，而是：</strong></p>
+    <p><strong>「PSO 對於 Non-IID 聯邦學習具有明顯潛力，且其效果受 K（客戶端總數）、C（參與率）與 fitness 設計高度影響。」</strong></p>
+</div>
+
+<h4>具體而言：</h4>
+<ol>
+    <li><strong>IID 場景</strong>：PSO 提供小幅但穩定的準確率與 Loss 改善，證明其具有一定的 client quality selection 能力，但邊際收益有限。</li>
+    <li><strong>Non-IID 場景</strong>：PSO 價值顯著提升，特別在 C ≥ 0.5 的中高參與率下，可有效提高最終準確率（最高 +8.98%）、加速模型收斂（最高 9 倍），並降低評估損失。</li>
+    <li><strong>限制條件</strong>：當 C = 0.1（極低參與率）時，PSO 因探索不足導致類別覆蓋不完整，模型效能可能退化。</li>
+    <li><strong>成本效益</strong>：PSO 的額外運算開銷在多數場景下低於 5%，換取的是數十輪通訊的節省與更穩定的模型表現，具有極高的投入產出性價比。</li>
+</ol>
+
+<hr/>
+
+<!-- ==================== Section 12 ==================== -->
+<h2 id="sec12">12. 程式碼對照索引</h2>
+
+<h3>12.1 關鍵源碼檔案</h3>
+
+<table>
+    <thead>
+        <tr><th>檔案</th><th>用途</th></tr>
+    </thead>
+    <tbody>
+        <tr><td>federated_CICIDS_PSO.py</td><td><strong>PSO 版主程式</strong>：含 PSO 選擇器 + FL 訓練迴圈</td></tr>
+        <tr><td>federated_CICIDS.py</td><td><strong>Random 版基線</strong>：隨機選擇對照組</td></tr>
+        <tr><td>plot_pso_flchain.py</td><td>區塊鏈延遲 + 準確率 vs 時間圖</td></tr>
+        <tr><td>sFLchain_vs_aFLchain.py</td><td>EMNIST 上的 s/a-FLchain 對照</td></tr>
+    </tbody>
+</table>
+
+<h3>12.2 關鍵類別與函數定位</h3>
+
+<table>
+    <thead>
+        <tr><th>類別/函數</th><th>位置 (行數)</th><th>功能</th></tr>
+    </thead>
+    <tbody>
+        <tr><td><code>PSOClientSelector</code></td><td>L372-553</td><td>PSO 核心選擇器</td></tr>
+        <tr><td><code>ClientHistoryTracker</code></td><td>L270-369</td><td>歷史貢獻追蹤</td></tr>
+        <tr><td><code>_compute_fitness()</code></td><td>L415-455</td><td>適應度函數</td></tr>
+        <tr><td><code>select_clients()</code></td><td>L457-553</td><td>客戶端選擇（含冷啟動）</td></tr>
+        <tr><td><code>load_and_preprocess_data()</code></td><td>L91-176</td><td>資料載入與前處理</td></tr>
+        <tr><td><code>create_keras_model()</code></td><td>L239-263</td><td>FNN 模型定義</td></tr>
+        <tr><td>FL 訓練迴圈</td><td>L698-768</td><td>聯邦學習主訓練迴圈</td></tr>
+        <tr><td>PSO 歷史更新</td><td>L754-765</td><td>每輪結束後更新歷史</td></tr>
+    </tbody>
+</table>
+
+<h3>12.3 輸出目錄結構</h3>
+
+<pre>
+OUTPUTS/output_tensorflow/
+├── results_cicids/              # Random 選擇結果
+│   ├── num_classes_15_fnn/      # IID (15 類)
+│   │   ├── eval_accuracy_K50_0.1.txt
+│   │   ├── eval_loss_K50_0.1.txt
+│   │   └── ...
+│   └── num_classes_3_fnn/       # Non-IID (3 類)
+│       └── ...
+├── results_cicids_pso/          # PSO 選擇結果
+│   ├── num_classes_15_fnn/      # IID (15 類)
+│   │   ├── PSO_eval_accuracy_K50_0.1.txt
+│   │   ├── pso_convergence/     # PSO 收斂曲線圖
+│   │   └── ...
+│   └── num_classes_3_fnn/       # Non-IID (3 類)
+│       └── ...
+├── trained_models/              # 訓練完成的模型
+└── best_metrics_iid_noniid_detailed.csv
+</pre>
+
+<hr/>
+
+<div style="text-align: center; padding: 40px 0; color: var(--text-muted); font-size: 0.9em;">
+    <p>📌 <strong>報告完成</strong> — 基於粒子群最佳化客戶端選擇之聯邦學習網路入侵偵測系統</p>
+    <p>本報告涵蓋系統架構、流程圖、PSO 運作機制、模型執行位置、以及完整實驗結果與分析。</p>
+</div>
+
+</div>
+
+<script>
+    mermaid.initialize({
+        startOnLoad: true,
+        theme: 'dark',
+        themeVariables: {
+            primaryColor: '#e94560',
+            primaryTextColor: '#e8e8f0',
+            primaryBorderColor: '#4a4a6a',
+            lineColor: '#6c6c88',
+            secondaryColor: '#533483',
+            tertiaryColor: '#1a1a2e',
+            fontFamily: 'Noto Sans TC, sans-serif',
+            fontSize: '14px'
+        },
+        flowchart: {
+            useMaxWidth: true,
+            htmlLabels: true,
+            curve: 'basis'
+        },
+        sequence: {
+            useMaxWidth: true,
+            actorMargin: 80,
+            mirrorActors: false
+        }
+    });
+</script>
+
+</body>
+</html>

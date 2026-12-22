@@ -1,0 +1,15 @@
+graph LR
+    INPUT["Input Layer\n70 特徵"] --> D1["Dense 512\nReLU"]
+    D1 --> DROP1["Dropout\n0.2"]
+    DROP1 --> D2["Dense 256\nReLU"]
+    D2 --> DROP2["Dropout\n0.2"]
+    DROP2 --> D3["Dense 15\nzeros init"]
+    D3 --> OUT["Softmax\n15 類輸出"]
+
+    style INPUT fill:#3498db,stroke:#2980b9,color:#fff
+    style OUT fill:#2ecc71,stroke:#27ae60,color:#fff
+    style D1 fill:#9b59b6,stroke:#8e44ad,color:#fff
+    style D2 fill:#9b59b6,stroke:#8e44ad,color:#fff
+    style D3 fill:#9b59b6,stroke:#8e44ad,color:#fff
+    style DROP1 fill:#e74c3c,stroke:#c0392b,color:#fff
+    style DROP2 fill:#e74c3c,stroke:#c0392b,color:#fff

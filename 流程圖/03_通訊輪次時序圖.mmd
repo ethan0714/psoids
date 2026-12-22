@@ -1,0 +1,36 @@
+sequenceDiagram
+    participant S as 🖥️ 伺服器
+    participant PSO as 🧠 PSO 選擇器
+    participant HT as 📊 歷史追蹤器
+    participant C1 as 📱 Client i
+    participant C2 as 📱 Client j
+    participant C3 as 📱 Client k
+
+    Note over S: 通訊輪次 t 開始
+
+    S->>PSO: 請求選擇客戶端 (round=t)
+    PSO->>HT: 查詢各 Client 歷史評分
+    HT-->>PSO: 回傳 acc, loss, diversity, freshness
+
+    Note over PSO: PSO 迭代 (20粒子 × 10次)
+
+    PSO-->>S: 回傳最佳客戶端子集
+
+    par 並行本地訓練
+        S->>C1: 下發全域模型權重
+        S->>C2: 下發全域模型權重
+        S->>C3: 下發全域模型權重
+        C1->>C1: 本地 SGD (5 epochs)
+        C2->>C2: 本地 SGD (5 epochs)
+        C3->>C3: 本地 SGD (5 epochs)
+        C1-->>S: 上傳模型更新
+        C2-->>S: 上傳模型更新
+        C3-->>S: 上傳模型更新
+    end
+
+    Note over S: FedAvg 加權聚合
+
+    S->>S: 全域評估
+    S->>HT: 更新歷史紀錄
+
+    Note over S: 通訊輪次 t 結束

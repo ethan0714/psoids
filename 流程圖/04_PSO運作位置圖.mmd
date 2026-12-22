@@ -1,0 +1,17 @@
+graph LR
+    subgraph SERVER["🖥️ 伺服器端執行"]
+        A["PSOClientSelector\n粒子群最佳化選擇器"] --> B["ClientHistoryTracker\n歷史追蹤器"]
+        B --> C["適應度函數計算\n_compute_fitness"]
+        C --> D["粒子位置/速度更新\nselect_clients"]
+        D --> E["輸出: 最佳客戶端子集"]
+    end
+
+    subgraph CLIENT["📱 客戶端執行"]
+        F["接收全域模型"] --> G["本地 SGD 訓練"]
+        G --> H["上傳模型更新"]
+    end
+
+    E --> |"通知被選中的客戶端"| F
+
+    style SERVER fill:#e94560,stroke:#c70039,color:#fff
+    style CLIENT fill:#3498db,stroke:#2980b9,color:#fff

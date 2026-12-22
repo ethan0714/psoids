@@ -1,0 +1,44 @@
+flowchart TD
+    START(["🚀 開始實驗"]) --> LOAD["📂 載入 CIC-IDS2017 資料集"]
+    LOAD --> PREPROC["🔧 資料前處理\n• 移除 NaN / Inf\n• 移除常數特徵 78→70\n• Z-score 標準化\n• BENIGN 欠採樣"]
+    PREPROC --> SPLIT["✂️ 資料分割\n80% Train / 20% Test\n分配至 200 個 Client"]
+    SPLIT --> ASSIGN["🎲 Non-IID 分配\n每個 Client 僅保留\nNUM_CLASSES_PER_USER 種類別"]
+    ASSIGN --> INIT_MODEL["🏗️ 初始化\n• 全域 FNN 模型\n• FedAvg 迭代流程\n• 聯邦評估器"]
+    INIT_MODEL --> INIT_PSO["🧠 初始化 PSO 模組\n• ClientHistoryTracker\n• 註冊各 Client 類別分佈"]
+
+    INIT_PSO --> LOOP_K{{"🔄 遍歷 K ∈ 50, 100"}}
+    LOOP_K --> LOOP_C{{"🔄 遍歷 C ∈ 0.1~1.0"}}
+    LOOP_C --> INIT_ROUND["初始化本組實驗\n• 建立 PSOClientSelector\n• 初始化伺服器狀態"]
+
+    INIT_ROUND --> ROUND_START{{"📡 通訊輪次 t = 0~199"}}
+
+    ROUND_START --> CHECK_WARMUP{"t < 5 ?\n冷啟動期"}
+    CHECK_WARMUP --> |"是"| RANDOM_SELECT["🎲 隨機選擇 n 個客戶端"]
+    CHECK_WARMUP --> |"否"| PSO_SELECT["🧠 PSO 最佳化選擇\n20 粒子 x 10 迭代\n選出 top-n 客戶端"]
+
+    RANDOM_SELECT --> LOCAL_TRAIN
+    PSO_SELECT --> LOCAL_TRAIN
+
+    LOCAL_TRAIN["📱 客戶端本地訓練\n接收全域權重\n本地 SGD 5 epochs\n上傳模型更新"]
+
+    LOCAL_TRAIN --> AGGREGATE["⚙️ FedAvg 加權聚合"]
+    AGGREGATE --> EVAL_GLOBAL["📈 全域評估\n隨機 50 個測試客戶端"]
+    EVAL_GLOBAL --> UPDATE_HISTORY["📝 更新 PSO 歷史紀錄"]
+
+    UPDATE_HISTORY --> ROUND_END{"t = 199 ?"}
+    ROUND_END --> |"否"| ROUND_START
+    ROUND_END --> |"是"| SAVE["💾 儲存結果\n模型 / 指標 / 圖表"]
+
+    SAVE --> NEXT_C{"還有下一個 C ?"}
+    NEXT_C --> |"是"| LOOP_C
+    NEXT_C --> |"否"| NEXT_K{"還有下一個 K ?"}
+    NEXT_K --> |"是"| LOOP_K
+    NEXT_K --> |"否"| FINISH(["✅ 實驗完成"])
+
+    style START fill:#2ecc71,stroke:#27ae60,color:#000
+    style FINISH fill:#2ecc71,stroke:#27ae60,color:#000
+    style PSO_SELECT fill:#e94560,stroke:#c70039,color:#fff
+    style RANDOM_SELECT fill:#3498db,stroke:#2980b9,color:#fff
+    style LOCAL_TRAIN fill:#f39c12,stroke:#e67e22,color:#000
+    style AGGREGATE fill:#9b59b6,stroke:#8e44ad,color:#fff
+    style CHECK_WARMUP fill:#e74c3c,stroke:#c0392b,color:#fff

@@ -1,0 +1,34 @@
+graph TB
+    subgraph SERVER["🖥️ 中央伺服器端 (Central Server)"]
+        GM["🌐 全域模型\n(Global Model)"]
+        PSO["🧠 PSO 客戶端選擇器\n(PSOClientSelector)"]
+        HT["📊 歷史追蹤器\n(ClientHistoryTracker)"]
+        AGG["⚙️ FedAvg 聚合器\n(Weighted Federated Averaging)"]
+        EVAL["📈 全域評估模組\n(Fed Evaluation)"]
+
+        PSO --> |"選出最佳客戶端子集"| AGG
+        HT --> |"提供歷史評分"| PSO
+        AGG --> |"更新"| GM
+        GM --> |"分發權重"| AGG
+        EVAL --> |"評估準確率與損失"| HT
+    end
+
+    subgraph CLIENTS["📱 客戶端群 (Clients Pool, K 個)"]
+        C1["Client 1\n本地資料 + 本地訓練"]
+        C2["Client 2\n本地資料 + 本地訓練"]
+        C3["Client 3\n本地資料 + 本地訓練"]
+        CN["Client K\n本地資料 + 本地訓練"]
+    end
+
+    AGG <--> |"① 下發全域權重\n② 上傳本地梯度更新"| C1
+    AGG <--> C2
+    AGG <--> C3
+    AGG <--> CN
+
+    style SERVER fill:#1a1a2e,stroke:#4a4a6a,color:#e0e0e0
+    style CLIENTS fill:#0f3460,stroke:#4a4a6a,color:#e0e0e0
+    style PSO fill:#e94560,stroke:#c70039,color:#fff
+    style HT fill:#533483,stroke:#6a4c93,color:#fff
+    style AGG fill:#0f3460,stroke:#4a4a6a,color:#fff
+    style GM fill:#16213e,stroke:#4a4a6a,color:#fff
+    style EVAL fill:#1b4332,stroke:#2d6a4f,color:#fff

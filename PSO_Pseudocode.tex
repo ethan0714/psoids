@@ -1,0 +1,377 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{float}
+\usepackage[linesnumbered,ruled]{algorithm2e}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{hyperref}
+
+\SetKwProg{Fn}{Function}{:}{end}
+\SetKwFunction{FDecode}{Decode}
+\SetKwFunction{FScore}{Score}
+\SetKwFunction{FFitness}{Fitness}
+
+\title{PSO Particle Movement --- Pseudocode}
+\author{Particle Swarm Optimization Client-Selection Algorithm \\ \texttt{federated\_CICIDS\_PSO.py} --- \texttt{PSOClientSelector}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\noindent
+This document presents the Particle Swarm Optimization (PSO) mechanics used
+for client selection: swarm initialization, the fitness function, and the
+position/velocity update loop. Federated-learning training-loop integration
+(model training/evaluation per round) is intentionally excluded; only the
+signals consumed by the fitness function are referenced.
+
+\section{Parameters}
+
+\begin{table}[ht!]
+    \centering
+    \begin{tabular}{@{}llp{7.5cm}@{}}
+        \toprule
+        \textbf{Symbol} & \textbf{Value} & \textbf{Description} \\
+        \midrule
+        $N$        & $20$        & Number of particles in the swarm \\
+        $K$        & ---         & Number of candidate clients (search-space dimension) \\
+        $n$        & ---         & Number of clients to select per round ($n \le K$) \\
+        $T$        & $10$        & Maximum PSO iterations \\
+        $w_{\max}, w_{\min}$ & $0.9,\ 0.4$ & Inertia weight bounds (linearly decayed over time) \\
+        $c_1$      & $1.5$       & Cognitive (personal-best) acceleration factor \\
+        $c_2$      & $2.0$       & Social (global-best) acceleration factor \\
+        $v_{\max}$ & $0.5$       & Velocity clamp \\
+        $C$        & $15$        & Number of classes (\texttt{NUM\_CLASSES}) \\
+        $\alpha_{acc}, \alpha_{loss}, \alpha_{div}, \alpha_{fresh}$ & $0.4,\ 0.3,\ 0.2,\ 0.1$ & Sub-weights of the per-client score $\mathrm{Score}(c)$ \\
+        $\beta_{div}, \beta_{bal}$ & $0.5,\ 0.3$ & Weights of the diversity bonus and balance bonus in $\mathrm{Fitness}(x_i)$ \\
+        \bottomrule
+    \end{tabular}
+    \caption{PSO parameters}
+    \label{tbl:pso_params}
+\end{table}
+
+\begin{table}[ht!]
+    \centering
+    \begin{tabular}{@{}llp{8cm}@{}}
+        \toprule
+        \textbf{Symbol} & \textbf{Value} & \textbf{Meaning} \\
+        \midrule
+        $w$      & $0.9\to 0.4$ (linear decay) & Inertia weight --- controls how much of the previous velocity carries over. Large early on (global exploration), small later (local convergence). \\
+        $c_1$    & $1.5$ & Cognitive factor --- pulls a particle toward its own personal-best position. \\
+        $c_2$    & $2.0$ & Social factor --- pulls a particle toward the swarm's global-best position. \\
+        $r_1, r_2$ & $\mathcal{U}(0,1)$ per dimension & $K$-dim random vectors, freshly drawn per dimension per update --- the source of stochasticity. \\
+        $v_{\max}$ & $0.5$ & Velocity clamp, prevents a particle from jumping too far in one step. \\
+        \bottomrule
+    \end{tabular}
+    \caption{Symbol meanings for the velocity-update rule}
+    \label{tbl:symbol_meanings}
+\end{table}
+
+\section{Data Structures}
+\label{sec:data_structures}
+
+\begin{table}[ht!]
+    \centering
+    \begin{tabular}{@{}llp{7cm}@{}}
+        \toprule
+        \textbf{Structure} & \textbf{Shape} & \textbf{Description} \\
+        \midrule
+        \texttt{positions}        & $(N, K)$ & Weight vector $x_i$ for each of the $N$ particles, each $K$-dimensional \\
+        \texttt{velocities}       & $(N, K)$ & Velocity vector $v_i$ for each particle \\
+        \texttt{pbest\_positions} & $(N, K)$ & Each particle's own historical-best position $p_i$ \\
+        \texttt{pbest\_fitness}   & $(N,)$   & Each particle's own historical-best fitness value \\
+        \texttt{gbest\_position}  & $(K,)$   & Swarm-wide historical-best position $g$ \\
+        \texttt{gbest\_fitness}   & scalar   & Swarm-wide best fitness value \\
+        \bottomrule
+    \end{tabular}
+    \caption{PSO swarm data structures}
+    \label{tbl:data_structures}
+\end{table}
+
+\noindent
+Every dimension of \texttt{positions}/\texttt{velocities}/\texttt{gbest\_position}
+maps to exactly one candidate client --- there is no dimension that is not a
+client's weight (Section~\ref{sec:notation}).
+
+\section{Notation}
+\label{sec:notation}
+
+Let $c_1, c_2, \dots, c_K$ denote the $K$ candidate clients. Each particle
+$i$ carries a \emph{weight vector} over all candidate clients,
+\[
+    x_i = \big(x_i^{1}, x_i^{2}, \dots, x_i^{K}\big) \in [0,1]^K,
+\]
+where $x_i^{k}$ is particle $i$'s selection weight for client $c_k$, together
+with a velocity vector $v_i = (v_i^{1}, \dots, v_i^{K}) \in [-v_{\max}, v_{\max}]^K$
+of matching dimension. $p_i \in [0,1]^K$ denotes particle $i$'s personal-best
+weight vector, and $g \in [0,1]^K$ the swarm's global-best weight vector.
+
+\paragraph{Client-selection operator.} For any weight vector
+$x=(x^1,\dots,x^K)\in[0,1]^K$, let $\pi_x$ be a permutation of
+$\{1,\dots,K\}$ that sorts the components of $x$ in descending order,
+\[
+    x^{\pi_x(1)} \;\ge\; x^{\pi_x(2)} \;\ge\; \cdots \;\ge\; x^{\pi_x(K)}
+    \qquad(\text{ties broken arbitrarily}),
+\]
+i.e.\ $\pi_x = \operatorname*{argsort}_{k \in \{1,\dots,K\}}\big(x^{k}\big)$ in
+descending order. The \emph{client-selection operator} $\operatorname{TopN}_n(\cdot)$
+returns the $n$ clients whose weights rank highest:
+\begin{equation}
+    \operatorname{TopN}_n(x) \;=\; \big\{\, c_{\pi_x(1)},\, c_{\pi_x(2)},\, \dots,\, c_{\pi_x(n)} \,\big\}
+    \;\subseteq\; \{c_1,\dots,c_K\}.
+    \label{eq:topn}
+\end{equation}
+
+\paragraph{Concrete example} ($K=200$ candidates, $n=20$ to select):
+\begin{verbatim}
+weight vector (200-dim): [0.12, 0.87, 0.34, 0.91, 0.05, 0.67, ..., 0.76, 0.23]
+                            c0    c1    c2    c3    c4    c5   ...  c198   c199
+
+-> sort descending, take top 20: c3(0.91), c1(0.87), c198(0.76), c5(0.67), ...
+-> selected clients = {c3, c1, c198, c5, ... (20 total)}
+\end{verbatim}
+
+\section{Fitness Function}
+\label{sec:fitness}
+
+A particle's weight vector $x_i$ is first \emph{decoded} into a discrete
+client subset by applying the client-selection operator (Eq.~\eqref{eq:topn}):
+\begin{equation}
+    S(x_i) = \operatorname{TopN}_{n}\big(x_i\big) \subseteq \{c_1,\dots,c_K\}.
+    \label{eq:decode}
+\end{equation}
+
+Each candidate client $c$ carries four historical signals accumulated over
+past rounds: cumulative accuracy improvement $\Delta A(c)$, cumulative loss
+reduction $\Delta L(c)$, the number of distinct classes it holds
+$|\mathrm{Classes}(c)|$, and the number of rounds since it last participated
+$\Delta t(c) = t_{\text{now}} - t_{\text{last}}(c)$. These are normalized
+into per-client sub-scores:
+\begin{align}
+    \mathrm{AccScore}(c)   &= \frac{\Delta A(c)}{\max_{c'} \Delta A(c')}, \\
+    \mathrm{LossScore}(c)  &= \frac{\Delta L(c)}{\max_{c'} \Delta L(c')}, \\
+    \mathrm{DivScore}(c)   &= \frac{|\mathrm{Classes}(c)|}{C}, \\
+    \mathrm{FreshScore}(c) &= 1 - e^{-0.1 \, \Delta t(c)}.
+\end{align}
+
+The per-client score combines the four sub-scores with weights
+$\alpha_{acc}=0.4$, $\alpha_{loss}=0.3$, $\alpha_{div}=0.2$, $\alpha_{fresh}=0.1$:
+\begin{equation}
+    \mathrm{Score}(c) = \alpha_{acc}\!\cdot\!\mathrm{AccScore}(c)
+                       + \alpha_{loss}\!\cdot\!\mathrm{LossScore}(c)
+                       + \alpha_{div}\!\cdot\!\mathrm{DivScore}(c)
+                       + \alpha_{fresh}\!\cdot\!\mathrm{FreshScore}(c).
+    \label{eq:score}
+\end{equation}
+
+The fitness of particle $i$ then sums $\mathrm{Score}(c)$ over the decoded
+subset $S(x_i)$ and adds two subset-level bonus terms: a \emph{diversity
+bonus} (fraction of classes jointly covered by $S(x_i)$) and a
+\emph{balance bonus} (rewards subsets whose clients have similar historical
+participation counts):
+\begin{equation}
+    \mathrm{Fitness}(x_i) = \underbrace{\sum_{c \,\in\, S(x_i)} \mathrm{Score}(c)}_{\text{historical value}}
+        \;+\; \beta_{div} \underbrace{\frac{\big|\bigcup_{c \in S(x_i)} \mathrm{Classes}(c)\big|}{C}}_{\text{diversity bonus}}
+        \;+\; \beta_{bal} \underbrace{\frac{1}{1 + \sigma\big(P(S(x_i))\big) \,/\, \mu\big(P(S(x_i))\big)}}_{\text{balance bonus}},
+    \label{eq:fitness}
+\end{equation}
+where $P(S(x_i))$ is the vector of participation counts of clients in
+$S(x_i)$, and $\mu(\cdot)$, $\sigma(\cdot)$ denote its mean and standard
+deviation (the balance bonus is defined as $1$ when no client in $S(x_i)$
+has participated yet).
+
+Algorithm~\ref{alg:fitness} spells out Eqs.~\eqref{eq:topn}--\eqref{eq:fitness}
+as executable pseudocode.
+
+\paragraph{Warmup and swarm reinitialization.} For the first
+\texttt{WARMUP\_ROUNDS}~$=5$ rounds there is not yet enough history for the
+fitness function to be meaningful, so clients are selected uniformly at
+random instead of running PSO. From round~$5$ onward, Algorithm~\ref{alg:pso}
+is re-run \emph{from scratch every round}: the swarm reinitializes all $N$
+positions/velocities uniformly at random rather than carrying the previous
+round's swarm forward. The one exception is particle~$1$, which is seeded
+with the \emph{previous} round's global best $g_{\text{prev}}$ plus a small
+perturbation, $x_1 \leftarrow \mathrm{clip}(g_{\text{prev}} + \mathcal{N}(0, 0.05^2),\,0,\,1)$,
+so the best known solution is not discarded entirely (``elite seeding'').
+Reinitializing every round prevents the whole swarm from prematurely
+collapsing onto one solution and losing the ability to explore as the
+fitness landscape shifts (the underlying history in Section~\ref{sec:fitness}
+keeps accumulating round to round).
+
+\begin{algorithm}[H]
+    \small
+    \SetAlgoLined
+    \Fn{\FDecode{$x$, $n$}}{
+        $\pi \leftarrow \operatorname*{argsort}_{k \in \{1,\dots,K\}}\big(x^{k}\big)$ \Comment{descending order}\\
+        \Return{$\{\, c_{\pi(1)},\, c_{\pi(2)},\, \dots,\, c_{\pi(n)} \,\}$}
+    }
+    \BlankLine
+    \Fn{\FScore{$c$}}{
+        $a \leftarrow \Delta A(c) \,/\, \max_{c'} \Delta A(c')$ \Comment{AccScore}\\
+        $l \leftarrow \Delta L(c) \,/\, \max_{c'} \Delta L(c')$ \Comment{LossScore}\\
+        $d \leftarrow |\mathrm{Classes}(c)| \,/\, C$ \Comment{DivScore}\\
+        $f \leftarrow 1 - e^{-0.1 \, \Delta t(c)}$ \Comment{FreshScore}\\
+        \Return{$\alpha_{acc}\, a + \alpha_{loss}\, l + \alpha_{div}\, d + \alpha_{fresh}\, f$}
+    }
+    \BlankLine
+    \Fn{\FFitness{$x$}}{
+        $S \leftarrow$ \FDecode{$x$, $n$}\\
+        $\mathrm{value} \leftarrow \sum_{c \,\in\, S} $ \FScore{$c$}\\
+        $\mathrm{diversity} \leftarrow \big|\bigcup_{c \in S} \mathrm{Classes}(c)\big| \,/\, C$\\
+        \eIf{$\max_{c \in S} P(c) > 0$}{
+            $\mathrm{balance} \leftarrow 1 \,/\, \big(1 + \sigma(P(S))\,/\,\mu(P(S))\big)$
+        }{
+            $\mathrm{balance} \leftarrow 1$ \Comment{no client in $S$ has participated yet}
+        }
+        \Return{$\mathrm{value} + \beta_{div} \cdot \mathrm{diversity} + \beta_{bal} \cdot \mathrm{balance}$}
+    }
+    \caption{Fitness evaluation of a weight vector $x$}
+    \label{alg:fitness}
+\end{algorithm}
+
+\clearpage
+\section{Algorithm}
+
+\noindent\textbf{Symbol legend:} $x_i$ = position (weight vector) of
+particle $i$; $v_i$ = its velocity; $p_i, f^{p}_i$ = particle $i$'s
+personal-best position (pbest) and fitness; $g, f^{g}$ = swarm-wide
+global-best position (gbest) and fitness (full definitions in
+Section~\ref{sec:notation}).
+
+\begin{algorithm}[H]
+    \small
+    \SetAlgoLined
+    \textbf{Initialize:} $x_i^{k} \sim \mathcal{U}(0,1)$, $v_i^{k} \sim \mathcal{U}(-0.1,0.1)$ for $i=1,\dots,N$, $k=1,\dots,K$ \Comment{random weight vector per particle}\\
+    $p_i \leftarrow x_i$, \quad $f^{p}_i \leftarrow -\infty$ \quad \text{for } $i=1,\dots,N$ \Comment{pbest starts at each particle's own initial position}\\
+    $g \leftarrow x_1$, \quad $f^{g} \leftarrow -\infty$ \Comment{gbest starts arbitrarily at particle 1; $f^g=-\infty$ so it is overwritten on the first comparison}\\
+    \For{$t = 1$ \KwTo $T$ \Comment{PSO iteration counter, resets to $1$ every FL round}}{
+        $w \leftarrow w_{\max} - (w_{\max}-w_{\min}) \cdot \dfrac{t}{T}$ \Comment{linear inertia decay}\\
+        \For{$i = 1$ \KwTo $N$ \Comment{evaluate every particle, then update pbest/gbest}}{
+            $f_i \leftarrow$ \FFitness{$x_i$} \Comment{Algorithm~\ref{alg:fitness}}\\
+            \If{$f_i > f^{p}_i$ \Comment{particle $i$ beat its own record}}{
+                $f^{p}_i \leftarrow f_i$, \quad $p_i \leftarrow x_i$ \Comment{write pbest}
+            }
+            \If{$f_i > f^{g}$ \Comment{particle $i$ beat the whole swarm's record}}{
+                $f^{g} \leftarrow f_i$, \quad $g \leftarrow x_i$ \Comment{write gbest --- the only place $g$ is updated}
+            }
+        }
+        \For{$i = 1$ \KwTo $N$}{
+            \For{$k = 1$ \KwTo $K$ \Comment{update client $c_k$'s weight dimension}}{
+                $r_1, r_2 \sim \mathcal{U}(0,1)$ \Comment{fresh random draw per dimension}\\
+                $v_i^{k} \leftarrow w\, v_i^{k} + \underbrace{c_1 r_1 (p_i^{k} - x_i^{k})}_{\text{cognitive} \to p_i} + \underbrace{c_2 r_2 (g^{k} - x_i^{k})}_{\text{social} \to g}$\\
+                \Comment{clamp velocity to $[-v_{\max}, v_{\max}]$}\\
+                \eIf{$v_i^{k} > v_{\max}$}{
+                    $v_i^{k} \leftarrow v_{\max}$
+                }{
+                    \If{$v_i^{k} < -v_{\max}$}{
+                        $v_i^{k} \leftarrow -v_{\max}$
+                    }
+                }
+                $x_i^{k} \leftarrow x_i^{k} + v_i^{k}$ \Comment{position update}\\
+                \Comment{clip position to $[0, 1]$}\\
+                \eIf{$x_i^{k} > 1$}{
+                    $x_i^{k} \leftarrow 1$
+                }{
+                    \If{$x_i^{k} < 0$}{
+                        $x_i^{k} \leftarrow 0$
+                    }
+                }
+            }
+        }
+    }
+    \Return{$g$, $f^{g}$}
+    \caption{PSO swarm update (initialization + $T$-iteration velocity/position update loop)}
+    \label{alg:pso}
+\end{algorithm}
+
+\noindent
+$x_i$ and $v_i$ denote the position (client-weight vector) and velocity of
+particle $i$, $p_i$ its personal-best position, and $g$ the global-best
+position across the swarm. The velocity and position updates, together with
+the clamp/clip steps, are applied component-wise across all $K$ client
+dimensions.
+
+\begin{algorithm}[H]
+    \small
+    \SetAlgoLined
+    \KwIn{$g$ \Comment{converged global-best position from Algorithm~\ref{alg:pso}}}
+    \For{$k = 1$ \KwTo $K$}{
+        $\hat{g}^{k} \leftarrow g^{k}$ \Comment{$\hat{g}^{k}$ = final allocated selection weight of client $c_k$, read from the converged gbest}
+    }
+    $\pi \leftarrow \operatorname*{argsort}_{k \in \{1,\dots,K\}}\big(\hat{g}^{k}\big)$ \Comment{descending: $\hat{g}^{\pi(1)} \ge \hat{g}^{\pi(2)} \ge \cdots \ge \hat{g}^{\pi(K)}$}\\
+    $S^{*} \leftarrow \{\, c_{\pi(1)},\, c_{\pi(2)},\, \dots,\, c_{\pi(n)} \,\}$ \Comment{keep the $n$ clients with the largest allocated weight}\\
+    \Return{$S^{*}$ \big(selected clients\big), $\hat{g}$ \big(final weight-allocation vector\big)}
+    \caption{Client-selection weight allocation (decodes Algorithm~\ref{alg:pso}'s output, Eq.~\eqref{eq:topn})}
+    \label{alg:decode}
+\end{algorithm}
+
+\noindent
+After the swarm converges (Algorithm~\ref{alg:pso}), the global-best vector
+$g$ is interpreted as the final \emph{weight allocation} $\hat{g}$ over the
+$K$ candidate clients ($\hat{g}^{k}$ = weight allocated to client $c_k$), and
+is decoded via $\operatorname{TopN}_n(\cdot)$ (Eq.~\eqref{eq:decode},
+Algorithm~\ref{alg:decode}) into the discrete subset $S^{*}$ of $n$ clients
+actually selected for the current FL round.
+
+\subsection*{What the velocity/position update is actually doing}
+
+Suppose client $c_5$'s weight in $g$ is $g^{5}=0.95$ (i.e.\ it is currently
+selected by the global best), but in particle $i$ its weight is only
+$x_i^{5}=0.30$ (not currently selected). Then the social term contributes
+$c_2 r_2 (g^{5}-x_i^{5}) = c_2 r_2 (0.95-0.30) > 0$, so the velocity along
+dimension $5$ increases; after the position update
+$x_i^{5}\leftarrow x_i^{5}+v_i^{5}$, client $c_5$'s weight rises and it
+becomes more likely to land in the next $\operatorname{TopN}_n$. Conversely,
+a client with a low weight in $g$ pulls particles' velocity negative on that
+dimension, pushing its weight down and out of the selected subset. In short:
+a particle's ``movement'' is nothing more than raising the weight of clients
+that look good (per $g$/$p_i$) and lowering the weight of clients that
+don't --- good client subsets emerge as a side effect of chasing higher
+fitness, not from any discrete search over combinations directly.
+
+\section{Comparison with Classical PSO}
+
+\begin{table}[ht!]
+    \centering
+    \begin{tabular}{@{}lp{4.8cm}p{5.5cm}@{}}
+        \toprule
+        \textbf{Aspect} & \textbf{Classical continuous PSO} & \textbf{This system} \\
+        \midrule
+        Problem type & Continuous optimization (e.g.\ function extrema) & Discrete combinatorial selection (choose a client subset) \\
+        Encoding & Position maps directly to the objective's variables & Continuous weight vector + Top-$n$ decode (Eq.~\eqref{eq:topn}) \\
+        Fitness & Raw objective function value & Multi-signal weighted score (historical contribution, diversity, freshness; Eq.~\eqref{eq:fitness}) \\
+        Inertia weight & Fixed, or decayed within a single run & Decayed across FL rounds ($0.9\to0.4$), reset every round \\
+        Reinitialization & None --- one swarm converges over the whole run & Swarm reinitialized every FL round, with elite retention \\
+        Search space & Fixed & Shifts every round as history accumulates (fitness landscape changes round to round) \\
+        \bottomrule
+    \end{tabular}
+    \caption{PSO for client selection vs.\ classical continuous PSO}
+    \label{tbl:comparison}
+\end{table}
+
+\section{Worked Example}
+
+\begin{verbatim}
+K = 200 candidate clients, n = 20 to select.
+
+particle i's position (200-dim):
+[0.12, 0.87, 0.34, 0.91, 0.05, 0.67, ..., 0.76, 0.23]
+  c0    c1    c2    c3    c4    c5  ...  c198   c199
+
+-> top-20 by weight: c3(0.91), c1(0.87), c198(0.76), c5(0.67), ...
+-> selected clients: {c3, c1, c198, c5, ... (20 total)}
+-> fitness = sum(score(c) for c in selected) + 0.5*diversity_bonus + 0.3*balance_bonus = 7.32
+
+particle j picks a different 20 clients:
+-> fitness = 6.85
+
+-> particle i's plan is better -> updates pbest[i] and gbest
+-> next iteration, other particles move toward particle i's direction
+   (raising the weight of "good" clients, lowering the weight of "bad" ones)
+\end{verbatim}
+
+\vspace{1em}
+\noindent\textit{Source: \texttt{federated\_CICIDS\_PSO.py} --- \texttt{PSOClientSelector} class.}
+
+\end{document}
